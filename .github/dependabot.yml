@@ -11,6 +11,7 @@ updates:
       - /packages/dev-login
       - /templates/server
       - /templates/web
+      - /login/test
     schedule:
       interval: weekly
       day: monday
@@ -71,6 +72,36 @@ updates:
         update-types: ["version-update:semver-minor", "version-update:semver-patch"]
       - dependency-name: "@rn-primitives/*"
         update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+    commit-message:
+      prefix: deps
+
+  # The login (Keycloak image + extension). Keycloak itself is upgraded by hand: the image in
+  # login/Dockerfile and keycloak.version in login/extension/pom.xml must move together.
+  - package-ecosystem: maven
+    directory: /login/extension
+    schedule:
+      interval: monthly
+    groups:
+      maven:
+        applies-to: version-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "org.keycloak:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: docker
+    directory: /login
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "keycloak/keycloak"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: deps
 

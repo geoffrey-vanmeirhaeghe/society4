@@ -1,0 +1,39 @@
+[
+  {
+    "name": "society4",
+    "description": "The person's Society4 identity on Gnosis and how they like to be contacted. Given to every app.",
+    "protocol": "openid-connect",
+    "default": true,
+    "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" },
+    "protocolMappers": [
+      {
+        "name": "society4 identity",
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-usermodel-attribute-mapper",
+        "config": {
+          "user.attribute": "society4Identity",
+          "claim.name": "society4_identity",
+          "jsonType.label": "String",
+          "id.token.claim": "true",
+          "access.token.claim": "true",
+          "userinfo.token.claim": "true",
+          "introspection.token.claim": "true"
+        }
+      },
+      {
+        "name": "contact preference",
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-usermodel-attribute-mapper",
+        "config": {
+          "user.attribute": "contactPreference",
+          "claim.name": "contact_preference",
+          "jsonType.label": "String",
+          "id.token.claim": "true",
+          "access.token.claim": "false",
+          "userinfo.token.claim": "true",
+          "introspection.token.claim": "true"
+        }
+      }
+    ]
+  }
+]

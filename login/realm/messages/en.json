@@ -1,0 +1,8 @@
+{
+  "s4.picture": "Profile photo (link)",
+  "s4.contactPreference": "How would you like to hear from us?",
+  "s4.contactPreference.email": "Email",
+  "s4.contactPreference.push": "Notification on your phone",
+  "s4.identity": "Society4 identity",
+  "s4.identity.invalid": "This is not a valid Gnosis address."
+}

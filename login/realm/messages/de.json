@@ -1,0 +1,8 @@
+{
+  "s4.picture": "Profilbild (Link)",
+  "s4.contactPreference": "Wie möchtest du benachrichtigt werden?",
+  "s4.contactPreference.email": "E-Mail",
+  "s4.contactPreference.push": "Mitteilung auf dem Handy",
+  "s4.identity": "Society4-Identität",
+  "s4.identity.invalid": "Das ist keine gültige Gnosis-Adresse."
+}

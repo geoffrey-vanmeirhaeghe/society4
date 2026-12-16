@@ -19,6 +19,7 @@ There is no token and no currency. The backbone keeps a confirmed record of who 
 - `web/`: first screen designs (mock data)
 - `templates/`: starting points for app teams, already connected to the backbone ([rules for app teams](templates/README.md#bring-your-own-tech-the-backbone-rules))
 - `packages/`: shared theme, texts in four languages, and a stand-in login for development
+- `login/`: the central "Log in with Society4" (Keycloak, passkeys only), configured as code ([details](login/README.md))
 
 ## License
 

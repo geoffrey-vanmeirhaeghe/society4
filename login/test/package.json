@@ -1,0 +1,13 @@
+{
+  "name": "society4-login-e2e",
+  "private": true,
+  "type": "module",
+  "license": "EUPL-1.2",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 e2e.test.mjs apply.test.mjs"
+  },
+  "devDependencies": {
+    "jose": "^6.3.1",
+    "playwright": "1.66.0"
+  }
+}
