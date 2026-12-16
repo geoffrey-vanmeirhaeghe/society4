@@ -14,6 +14,8 @@ There is no token and no currency. The backbone keeps a confirmed record of who 
 ## Layout
 
 - `contracts/`: smart contracts (Solidity, Foundry)
+- `server/`: the app server each app team runs (TypeScript, PostgreSQL)
+- `docker-compose.yml`: one-command install of the server
 
 ## License
 

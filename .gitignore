@@ -7,5 +7,6 @@ contracts/broadcast/*/31337/
 node_modules/
 .env
 .env.*
+server/dist/
 web/dist/
 web/*.tsbuildinfo

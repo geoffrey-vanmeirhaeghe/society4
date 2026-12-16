@@ -1,0 +1,59 @@
+// Entry point: connects to PostgreSQL, sets up the tables, serves the API, and every hour
+// closes a batch of contribution entries and puts its fingerprint on-chain.
+import pg from "pg";
+import type { Address, Hex } from "viem";
+import { buildApi } from "./api.js";
+import { buildBatch } from "./batches.js";
+import { anchorPending, ChainClient } from "./chain.js";
+import { loadKey } from "./crypto.js";
+import { fromPool, migrate } from "./db.js";
+
+const env = process.env;
+const BATCH_EVERY_MS = Number(env.S4_BATCH_EVERY_MS ?? 60 * 60 * 1000);
+
+/** The chain is optional, so a team can try the server before it has contracts or xDAI. */
+function chainFromEnv(): ChainClient | undefined {
+  if (!env.S4_RPC_URL) return undefined;
+  const need = (name: string) => {
+    const v = env[name];
+    if (!v) throw new Error(`${name} is not set`);
+    return v;
+  };
+  return new ChainClient({
+    rpcUrl: env.S4_RPC_URL,
+    serverKey: need("S4_SERVER_KEY") as Hex,
+    contributionLog: need("S4_CONTRIBUTION_LOG") as Address,
+    passkeyFactory: need("S4_PASSKEY_FACTORY") as Address,
+    appId: BigInt(need("S4_APP_ID")),
+  });
+}
+
+async function main() {
+  loadKey(env.S4_DATA_KEY); // fail fast if the key is missing
+  const db = fromPool(new pg.Pool({ connectionString: env.DATABASE_URL }));
+  await migrate(db);
+  const chain = chainFromEnv();
+
+  const allowedTargets = [env.S4_IDENTITY, env.S4_CIRCLES, env.S4_CONTRIBUTION_LOG].filter(Boolean) as Address[];
+  const app = buildApi({ chain, allowedTargets, logger: true });
+
+  setInterval(async () => {
+    try {
+      const batch = await buildBatch(db, new Date());
+      if (batch) app.log.info({ batch: batch.id, entries: batch.entryCount, root: batch.root }, "batch closed");
+      if (chain) {
+        const anchored = await anchorPending(db, chain);
+        if (anchored) app.log.info({ anchored }, "batches anchored on-chain");
+      }
+    } catch (err) {
+      app.log.error(err, "batching failed; will retry next round");
+    }
+  }, BATCH_EVERY_MS);
+
+  await app.listen({ host: "0.0.0.0", port: Number(env.PORT ?? 3000) });
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
