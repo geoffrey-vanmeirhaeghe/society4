@@ -4,6 +4,7 @@ Accepted decisions about Society4's foundations, newest first. Each line links t
 
 | Date | Decision | Where |
 |---|---|---|
+| 2026-12-16 | Privacy and security: GDPR basics for every app; hosting region set per instance (Belgian instance: EU); analytics only to improve apps (PostHog, EU or self-hosted), no ad or tracking tools; apps own their databases; basic profile on the central login; one opt-in sharing switch for apps in shared circles with per-app opt-out; shared event channel apps must obey; enforcement in three levels (severe, moderate, minor) with public rulings and appeal by RFC; SECURITY.md and automatic dependency scans. | Founder decision |
 | 2026-12-16 | Governance foundations: EUPL-1.2 license, DCO sign-off (no CLA), Contributor Covenant 2.1 in NL/FR/DE/EN, RFC process, charter with subsidiarity, growing odd number of seats, voting from 1,000 members, ~5% public-vote threshold, language policy. | Founder decision, this pull request |
 | 2026-12-16 | Every logged contribution starts from a request; recurring help (rotations) creates its requests automatically; silence counts as yes only inside a request. | Founder decision |
 | 2026-12-16 | Account recovery: own backup first, then an identity plugin (e.g. eID), then 4 members with shared history; 14-day wait; fraud can be undone by the core team. | Founder decision |

@@ -52,3 +52,16 @@ Changes to the foundations go through an RFC: anyone writes a proposal, there is
 Everyone follows the [code of conduct](../code-of-conduct/CODE_OF_CONDUCT.en.md). Reports go to the core team, and later to the council. Nobody handles a report about themselves.
 
 Reporting address: to be set by the core team.
+
+## 8. Enforcing the rules on apps
+
+Every Society4 app follows the [privacy standard](../privacy/PRIVACY.en.md) and the backbone rules. When an app breaks them:
+
+| Breach | Examples | What happens |
+|---|---|---|
+| **Severe** | a data leak, selling data, abusing people's data | The app is **paused at once**, or **closed** outright. |
+| **Moderate** | missing encryption, tracking tools, ignoring a deletion request | A **warning with a deadline** to fix. Not fixed in time: the app is **paused**. |
+| **Minor** | an outdated privacy notice, a missing language | A **warning with a deadline** to fix. Not fixed in time: the app's **users are told** that the core team found breaches. |
+
+- Rulings are made by the core team, later by the council, and are **logged publicly** in the decision log.
+- An app team can **appeal** through an RFC.
