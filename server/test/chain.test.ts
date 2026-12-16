@@ -19,6 +19,9 @@ const hasAnvil = spawnSync("anvil", ["--version"]).status === 0 && existsSync(ne
 const ADMIN = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" as Hex;
 const LEAD = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
 const SERVER = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as Hex;
+const BOB = "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6" as Hex;
+const CAROL = "0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a" as Hex;
+const REQ = `0x${"aa".repeat(32)}` as const;
 const PORT = 8545 + Math.floor(Math.random() * 1000);
 const rpcUrl = `http://127.0.0.1:${PORT}`;
 
@@ -27,9 +30,14 @@ const identityAbi = parseAbi([
   "function requestToJoin() returns (uint256)",
   "function idOf(address key) view returns (uint256)",
 ]);
+const circlesAbi = parseAbi([
+  "function create(bytes32 agreement) returns (uint256)",
+  "function invite(uint256 circle, uint256 person)",
+  "function accept(uint256 circle)",
+]);
 const logAbi = parseAbi([
   "function registerApp(address server) returns (uint256)",
-  "struct Entry { uint256 circle; uint256 helper; uint256 helped; bytes32 details; }",
+  "struct Entry { uint256 circle; uint256 helper; uint256 helped; bytes32 request; bytes32 details; }",
   "function status(uint256 batch, Entry entry, bytes32[] proof) view returns (uint8)",
 ]);
 
@@ -61,12 +69,20 @@ describe.skipIf(!hasAnvil)("on a local chain", () => {
       }
     }
     const identity = await deploy("Identity", [privateKeyToAccount(ADMIN).address]);
-    const log = await deploy("ContributionLog", [identity]);
+    const circles = await deploy("Circles", [identity]);
+    const log = await deploy("ContributionLog", [identity, circles]);
     const factory = await deploy("PasskeyAccountFactory");
     addresses = { identity, log, factory };
 
     await write(ADMIN, identity, identityAbi, "addFounder", [privateKeyToAccount(LEAD).address]);
     await write(LEAD, log, logAbi, "registerApp", [privateKeyToAccount(SERVER).address]);
+
+    // People 2 (Bob) and 3 (Carol) form circle 1.
+    await write(ADMIN, identity, identityAbi, "addFounder", [privateKeyToAccount(BOB).address]);
+    await write(ADMIN, identity, identityAbi, "addFounder", [privateKeyToAccount(CAROL).address]);
+    await write(BOB, circles, circlesAbi, "create", [`0x${"11".repeat(32)}`]);
+    await write(BOB, circles, circlesAbi, "invite", [1n, 3n]);
+    await write(CAROL, circles, circlesAbi, "accept", [1n]);
   }, 30_000);
 
   afterAll(() => anvil?.kill());
@@ -84,8 +100,8 @@ describe.skipIf(!hasAnvil)("on a local chain", () => {
   it("anchors a batch, and the contract accepts the server's proofs", async () => {
     const db = await testDb();
     const key = testKey();
-    const entry = await addEntry(db, key, { circle: 1n, helper: 2n, helped: 3n, details: { day: "monday" } });
-    await addEntry(db, key, { circle: 1n, helper: 2n, helped: 4n, details: { day: "tuesday" } });
+    const entry = await addEntry(db, key, { circle: 1n, helper: 2n, helped: 3n, request: REQ, details: { day: "monday" } });
+    await addEntry(db, key, { circle: 1n, helper: 3n, helped: 2n, request: REQ, details: { day: "tuesday" } });
     await new Promise((r) => setTimeout(r, 1100)); // windows are counted in whole seconds
     await buildBatch(db, new Date(Date.now() - 50));
 
@@ -98,7 +114,7 @@ describe.skipIf(!hasAnvil)("on a local chain", () => {
       address: addresses.log,
       abi: logAbi,
       functionName: "status",
-      args: [BigInt(rows[0].chain_batch), { circle: 1n, helper: 2n, helped: 3n, details: entry.detailsHash }, p!.proof as Hex[]],
+      args: [BigInt(rows[0].chain_batch), { circle: 1n, helper: 2n, helped: 3n, request: REQ, details: entry.detailsHash }, p!.proof as Hex[]],
     });
     expect(status).toBe(1); // Waiting: inside the 7-day objection window
   });

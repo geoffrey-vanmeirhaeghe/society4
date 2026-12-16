@@ -4,10 +4,12 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {Identity} from "../src/Identity.sol";
 import {ContributionLog} from "../src/ContributionLog.sol";
+import {Circles} from "../src/Circles.sol";
 
 contract ContributionLogTest is Test {
     Identity id;
     ContributionLog clog;
+    Circles circles;
     address admin = makeAddr("admin");
     address server = makeAddr("daycareServer");
 
@@ -15,13 +17,16 @@ contract ContributionLogTest is Test {
     address bob = makeAddr("bob"); // helper
     address carol = makeAddr("carol"); // helped
     address dave = makeAddr("dave");
+    address erin = makeAddr("erin"); // in Society4, but not in the daycare circle
 
     uint256 a;
     uint256 b;
     uint256 c;
     uint256 d;
+    uint256 e;
     uint256 app;
     uint256 constant CIRCLE = 1;
+    bytes32 constant ROTATION = keccak256("daycare rotation, week 51");
 
     ContributionLog.Entry[4] entries;
     bytes32[4] leaves;
@@ -29,22 +34,36 @@ contract ContributionLogTest is Test {
     function setUp() public {
         vm.warp(30 days);
         id = new Identity(admin);
-        clog = new ContributionLog(id);
+        circles = new Circles(id);
+        clog = new ContributionLog(id, circles);
         vm.startPrank(admin);
         a = id.addFounder(alice);
         b = id.addFounder(bob);
         c = id.addFounder(carol);
         d = id.addFounder(dave);
+        e = id.addFounder(erin);
         vm.stopPrank();
+
+        // Bob, Carol and Dave form the daycare circle.
+        vm.prank(bob);
+        circles.create(keccak256("daycare agreement"));
+        vm.prank(bob);
+        circles.invite(CIRCLE, c);
+        vm.prank(bob);
+        circles.invite(CIRCLE, d);
+        vm.prank(carol);
+        circles.accept(CIRCLE);
+        vm.prank(dave);
+        circles.accept(CIRCLE);
 
         vm.prank(alice);
         app = clog.registerApp(server);
 
         // Four afternoons of daycare: Bob looked after Carol's kids twice, and Dave's twice.
-        entries[0] = ContributionLog.Entry(CIRCLE, b, c, keccak256("mon 14-18"));
-        entries[1] = ContributionLog.Entry(CIRCLE, b, c, keccak256("wed 14-18"));
-        entries[2] = ContributionLog.Entry(CIRCLE, b, d, keccak256("thu 14-18"));
-        entries[3] = ContributionLog.Entry(CIRCLE, b, d, keccak256("fri 14-18"));
+        entries[0] = ContributionLog.Entry(CIRCLE, b, c, ROTATION, keccak256("mon 14-18"));
+        entries[1] = ContributionLog.Entry(CIRCLE, b, c, ROTATION, keccak256("wed 14-18"));
+        entries[2] = ContributionLog.Entry(CIRCLE, b, d, ROTATION, keccak256("thu 14-18"));
+        entries[3] = ContributionLog.Entry(CIRCLE, b, d, ROTATION, keccak256("fri 14-18"));
         for (uint256 i = 0; i < 4; i++) {
             leaves[i] = clog.leaf(entries[i]);
         }
@@ -78,9 +97,25 @@ contract ContributionLogTest is Test {
         clog.anchor(app, _root(), 1 days, uint64(block.timestamp + 1), 4);
     }
 
+    function test_helpForSomeoneOutsideTheCircleNeverCounts() public {
+        // A dishonest server slips in an entry for Erin, who isn't in the circle.
+        entries[3] = ContributionLog.Entry(CIRCLE, b, e, keccak256("no such request"), keccak256("sat 14-18"));
+        leaves[3] = clog.leaf(entries[3]);
+        uint256 batch = _anchor();
+        vm.warp(block.timestamp + 30 days);
+        assertEq(uint8(clog.status(batch, entries[3], _proof(3))), uint8(ContributionLog.Status.NotInCircle));
+    }
+
+    function test_entryIsTiedToItsRequest() public {
+        uint256 batch = _anchor();
+        ContributionLog.Entry memory other = entries[0];
+        other.request = keccak256("a different request");
+        assertEq(uint8(clog.status(batch, other, _proof(0))), uint8(ContributionLog.Status.Unknown));
+    }
+
     function test_madeUpEntryIsNotInBatch() public {
         uint256 batch = _anchor();
-        ContributionLog.Entry memory fake = ContributionLog.Entry(CIRCLE, b, c, keccak256("sat 14-18"));
+        ContributionLog.Entry memory fake = ContributionLog.Entry(CIRCLE, b, c, ROTATION, keccak256("sat 14-18"));
         assertEq(uint8(clog.status(batch, fake, _proof(0))), uint8(ContributionLog.Status.Unknown));
     }
 

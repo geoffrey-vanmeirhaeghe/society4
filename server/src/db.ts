@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS entries (
   circle_id     NUMERIC(78) NOT NULL,
   helper_id     NUMERIC(78) NOT NULL,
   helped_id     NUMERIC(78) NOT NULL,
+  request_hash  TEXT NOT NULL,
   details_enc   TEXT NOT NULL,
   details_hash  TEXT NOT NULL,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),

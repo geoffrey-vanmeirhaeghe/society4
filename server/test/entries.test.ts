@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { addEntry, getEntry } from "../src/entries.js";
 import { testDb, testKey } from "./helpers.js";
 
-const monday = { circle: 1n, helper: 2n, helped: 3n, details: { what: "daycare", day: "2026-12-14", hours: 4 } };
+const REQ = `0x${"aa".repeat(32)}` as const;
+const monday = { circle: 1n, helper: 2n, helped: 3n, request: REQ, details: { what: "daycare", day: "2026-12-14", hours: 4 } };
 
 describe("entries", () => {
   it("stores details encrypted and reads them back", async () => {
