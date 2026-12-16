@@ -1,4 +1,4 @@
-// Example data for the first screens. The next step wires these to the app server.
+// Example data for the first screens (Dutch). The next step wires these to the app server.
 
 export type Status = "waiting" | "confirmed" | "onhold";
 
@@ -21,7 +21,7 @@ export interface HelpEntry {
 export interface Circle {
   id: number;
   name: string;
-  kind: "Rotation" | "Offer and claim" | "Request and choose";
+  kind: "rotation" | "offer" | "request";
   members: Person[];
   agreement: string[];
   entries: HelpEntry[];
@@ -35,33 +35,33 @@ const jonas: Person = { id: 5, name: "Jonas" };
 
 export const daycare: Circle = {
   id: 1,
-  name: "Daycare Kerkstraat",
-  kind: "Rotation",
+  name: "Opvang Kerkstraat",
+  kind: "rotation",
   members: [me, lien, tom, sara, jonas],
   agreement: [
-    "Each family takes one afternoon a week, 14:00 to 18:00.",
-    "Swap a turn with someone else in the circle if you can't make it.",
-    "Bridge: if you can't take turns for a while, you can pay towards the circle's costs for up to 3 months.",
-    "Rest: after a birth, illness or loss, the circle can give you a rest period.",
+    "Elk gezin neemt één namiddag per week, van 14 tot 18 uur.",
+    "Kan je niet, ruil dan je beurt met iemand anders uit de kring.",
+    "Overbrugging: kan je een tijd geen beurten nemen, dan kan je tot 3 maanden bijdragen aan de kosten van de kring.",
+    "Rust: na een geboorte, ziekte of verlies kan de kring je een rustperiode geven.",
   ],
   entries: [
-    { id: 11, helper: me, helped: lien, what: "Afternoon care, 3 kids", when: "Mon 14 Dec", hours: 4, status: "waiting", daysLeft: 5 },
-    { id: 12, helper: tom, helped: me, what: "Afternoon care, 4 kids", when: "Tue 15 Dec", hours: 4, status: "waiting", daysLeft: 6 },
-    { id: 13, helper: sara, helped: tom, what: "Afternoon care, 3 kids", when: "Wed 9 Dec", hours: 4, status: "confirmed" },
-    { id: 14, helper: jonas, helped: sara, what: "Afternoon care, 2 kids", when: "Thu 10 Dec", hours: 3, status: "onhold" },
-    { id: 15, helper: lien, helped: jonas, what: "Afternoon care, 4 kids", when: "Fri 11 Dec", hours: 4, status: "confirmed" },
+    { id: 11, helper: me, helped: lien, what: "Namiddagopvang, 3 kinderen", when: "ma 14 dec", hours: 4, status: "waiting", daysLeft: 5 },
+    { id: 12, helper: tom, helped: me, what: "Namiddagopvang, 4 kinderen", when: "di 15 dec", hours: 4, status: "waiting", daysLeft: 6 },
+    { id: 13, helper: sara, helped: tom, what: "Namiddagopvang, 3 kinderen", when: "wo 9 dec", hours: 4, status: "confirmed" },
+    { id: 14, helper: jonas, helped: sara, what: "Namiddagopvang, 2 kinderen", when: "do 10 dec", hours: 3, status: "onhold" },
+    { id: 15, helper: lien, helped: jonas, what: "Namiddagopvang, 4 kinderen", when: "vr 11 dec", hours: 4, status: "confirmed" },
   ],
 };
 
 export const toolShare: Circle = {
   id: 2,
-  name: "Tool share Oostakker",
-  kind: "Offer and claim",
+  name: "Gereedschap Oostakker",
+  kind: "offer",
   members: [me, tom, { id: 6, name: "Mia" }, { id: 7, name: "Karel" }],
-  agreement: ["Borrow for up to a week.", "Bring it back clean; broken parts are replaced at cost."],
+  agreement: ["Lenen voor maximaal een week.", "Breng het proper terug; kapotte onderdelen worden vervangen aan kostprijs."],
   entries: [],
 };
 
 export const circles = [daycare, toolShare];
 
-export const invites = [{ circle: "Roof repairs Gent", from: "Karel" }];
+export const invites = [{ circle: "Dakherstellingen Gent", from: "Karel" }];

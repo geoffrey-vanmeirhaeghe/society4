@@ -1,6 +1,6 @@
 # App screens
 
-A mobile web app (React + Vite). For now the screens show example data; the next step connects them to the app server.
+A mobile web app (React + Vite), in Dutch by default (`?lang=en` for English; all text is in `src/i18n.ts`). For now the screens show example data; the next step connects them to the app server.
 
 | | | |
 |---|---|---|
