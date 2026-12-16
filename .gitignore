@@ -12,3 +12,9 @@ web/dist/
 web/*.tsbuildinfo
 templates/*/dist/
 !.env.example
+templates/web/.next/
+templates/web/next-env.d.ts
+templates/web/test-results/
+templates/web/playwright-report/
+.env.local
+templates/web/*.tsbuildinfo

@@ -11,5 +11,6 @@
   "error.forbidden": "Tu n'as pas accès à cette page.",
   "error.notFound": "Cette page n'existe pas.",
   "error.server": "Un problème est survenu. Réessaie plus tard.",
-  "hello.greeting": "Bonjour {name}, bienvenue sur Society4."
+  "hello.greeting": "Bonjour {name}, bienvenue sur Society4.",
+  "app.testVersion": "VERSION DE TEST : ceci tourne sur un réseau de test. Rien ici n'est réel ni permanent."
 }

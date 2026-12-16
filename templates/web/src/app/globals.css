@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+@import "tailwindcss";
+/* The shared Society4 theme: colours, radius and font for every Society4 app. */
+@import "@society4/theme/tailwind.css";
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  /* Visible focus for keyboard users everywhere (WCAG 2.4.7, 2.4.11). */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}

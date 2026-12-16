@@ -18,6 +18,15 @@ export function render() {
     "\n/* Dark mode: the app puts class=\"dark\" on <html> (following the system setting by default). */\n" +
     block(".dark", "dark");
 
+  // NativeWind (native template): same variables; dark values follow the phone's setting.
+  const native =
+    header +
+    "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n" +
+    block(":root", "light") +
+    "\n@media (prefers-color-scheme: dark) {\n" +
+    block(":root", "dark").replace(/^/gm, "  ").replace(/\s+$/, "\n") +
+    "}\n";
+
   // Tailwind v4 (Next.js web template): map variables to utilities like bg-primary.
   const tailwindV4 =
     header +
@@ -40,6 +49,7 @@ export function render() {
 
   return {
     "dist/variables.css": variables,
+    "dist/native.css": native,
     "dist/tailwind.css": tailwindV4,
     "dist/tailwind-preset.cjs": preset,
     "dist/tokens.js": js,

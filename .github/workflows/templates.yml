@@ -55,3 +55,62 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/me)" = 401
       - if: failure()
         run: docker compose logs
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: templates/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            templates/web/package-lock.json
+            packages/dev-login/package-lock.json
+      - run: npm ci --prefix ../../packages/dev-login
+      - run: npm ci
+      - name: Build (includes type check)
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+      - run: npx playwright install --with-deps chromium
+      - name: Accessibility (WCAG 2.2 AA, four languages, light and dark) and login
+        run: npm run test:a11y
+
+  web-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image and serve the public page
+        run: |
+          docker build -f templates/web/Dockerfile -t s4-web .
+          docker run -d -p 3000:3000 -e SOCIETY4_ISSUER=http://localhost:4000 -e SOCIETY4_CLIENT_ID=x \
+            -e APP_URL=http://localhost:3000 -e SESSION_SECRET=ci-only-secret-ci-only-secret-12345 s4-web
+          for i in $(seq 1 30); do curl -sf localhost:3000/nl | grep -q "Help elkaar" && exit 0; sleep 2; done
+          exit 1
+
+  native:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: templates/native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: templates/native/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Accessibility lint
+        run: npm run lint
+      - name: Screens in four languages, accessibility checks
+        run: npm test
+      - name: iOS and Android bundles build
+        run: npm run bundle
+        env:
+          EXPO_NO_TELEMETRY: 1

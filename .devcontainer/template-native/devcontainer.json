@@ -1,0 +1,17 @@
+{
+  "name": "Society4 template: native (Expo)",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}/templates/native",
+  "postCreateCommand": "npm ci --prefix ../../packages/dev-login && npm ci && cp -n .env.example .env",
+  "postStartCommand": "nohup node ../../packages/dev-login/server.js > /tmp/dev-login.log 2>&1 &",
+  "forwardPorts": [8081, 4000],
+  "portsAttributes": {
+    "8081": { "label": "Expo (Metro)" },
+    "4000": { "label": "Society4 dev login" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["expo.vscode-expo-tools", "bradlc.vscode-tailwindcss", "dbaeumer.vscode-eslint"]
+    }
+  }
+}

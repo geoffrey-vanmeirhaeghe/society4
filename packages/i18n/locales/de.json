@@ -11,5 +11,6 @@
   "error.forbidden": "Du hast keinen Zugriff auf diese Seite.",
   "error.notFound": "Diese Seite gibt es nicht.",
   "error.server": "Etwas ist schiefgelaufen. Versuche es später noch einmal.",
-  "hello.greeting": "Hallo {name}, willkommen bei Society4."
+  "hello.greeting": "Hallo {name}, willkommen bei Society4.",
+  "app.testVersion": "TESTVERSION: Dies läuft in einem Testnetz. Nichts hier ist echt oder dauerhaft."
 }

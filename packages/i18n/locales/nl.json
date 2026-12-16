@@ -11,5 +11,6 @@
   "error.forbidden": "Je hebt geen toegang tot deze pagina.",
   "error.notFound": "Deze pagina bestaat niet.",
   "error.server": "Er ging iets mis. Probeer het later opnieuw.",
-  "hello.greeting": "Dag {name}, welkom bij Society4."
+  "hello.greeting": "Dag {name}, welkom bij Society4.",
+  "app.testVersion": "TESTVERSIE: dit draait op een testnetwerk. Niets hier is echt of blijvend."
 }

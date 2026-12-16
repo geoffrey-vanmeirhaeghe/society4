@@ -1,0 +1,17 @@
+{
+  "name": "Society4 template: web (Next.js)",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}/templates/web",
+  "postCreateCommand": "npm ci --prefix ../../packages/dev-login && npm ci && cp -n .env.example .env.local",
+  "postStartCommand": "nohup node ../../packages/dev-login/server.js > /tmp/dev-login.log 2>&1 &",
+  "forwardPorts": [3000, 4000],
+  "portsAttributes": {
+    "3000": { "label": "Web app", "onAutoForward": "openBrowser" },
+    "4000": { "label": "Society4 dev login" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["bradlc.vscode-tailwindcss", "dbaeumer.vscode-eslint", "ms-playwright.playwright", "deque-systems.vscode-axe-linter"]
+    }
+  }
+}
