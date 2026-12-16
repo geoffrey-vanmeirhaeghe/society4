@@ -19,6 +19,17 @@ You always create the new key on your new device yourself; approvers never hold 
 
 **Fraud:** every approval is recorded. If the core team (after a circle conversation) or a plugin (that proved the real person's identity) declares a recovery fraudulent, its approvers lose their membership and the hijacked key is frozen until the real person recovers.
 
+## Hidden wallet (`src/wallet/`)
+
+Each person's key is a small on-chain account controlled by a passkey (fingerprint or face on their phone). No seed phrase, and the account holds no money.
+
+- The phone signs an action with its passkey. Any app server submits it and pays the network fee.
+- A signed action works once, only for the exact call that was signed, and only until its deadline.
+- Moving to a new phone: the old passkey signs a switch to the new one. If the old phone is lost, recovery in `Identity` moves the person to a new wallet.
+- `PasskeyAccountFactory` creates one wallet per passkey, at an address known in advance.
+
+Signatures are checked with OpenZeppelin's `WebAuthn` library.
+
 ## Run the tests
 
 Install [Foundry](https://book.getfoundry.sh/), then:
