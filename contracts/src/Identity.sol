@@ -73,6 +73,7 @@ contract Identity {
     mapping(uint256 => address) public backupKeyOf; // person => their backup key
     mapping(address => uint256) public backupFor; // backup key => person
     mapping(uint256 => bool) public frozen; // person's current key is blocked after a fraud ruling
+    mapping(uint256 => bool) public revoked; // lost membership through a fraud ruling
 
     /// @dev Bumped when a recovery completes or is cancelled. Older requests stop counting.
     mapping(uint256 => uint256) public recoveryRound;
@@ -100,6 +101,8 @@ contract Identity {
     event RecoveryCompleted(uint256 indexed id, uint256 indexed recoveryId, address newKey);
     event RecoveryCancelled(uint256 indexed id);
     event FraudDeclared(uint256 indexed recoveryId, uint256 indexed id);
+    event MemberReinstated(uint256 indexed id);
+    event AccountRestored(uint256 indexed id, address newKey);
 
     // ---------------------------------------------------------------- errors
 
@@ -121,6 +124,8 @@ contract Identity {
     error RecoveryNotReady();
     error UnknownRecovery();
     error AlreadyFraud();
+    error NotRevoked();
+    error NotFrozen();
 
     constructor(address admin_) {
         admin = admin_;
@@ -310,6 +315,7 @@ contract Identity {
             uint256 a = rec.approvers[i];
             if (_persons[a].member) {
                 _persons[a].member = false;
+                revoked[a] = true;
                 emit MembershipRevoked(a, recoveryId);
             }
         }
@@ -318,6 +324,26 @@ contract Identity {
             _newRound(rec.person);
         }
         emit FraudDeclared(recoveryId, rec.person);
+    }
+
+    /// @notice Core team: give membership back to an approver who was fooled rather than complicit.
+    function reinstateMember(uint256 id) external onlyAdmin {
+        if (!revoked[id]) revert NotRevoked();
+        revoked[id] = false;
+        _persons[id].member = true;
+        emit MemberReinstated(id);
+    }
+
+    /// @notice Core team: put a frozen account back in the real person's hands at once.
+    ///         The person first asks for recovery from their new device (so they made the key);
+    ///         the core team then completes it without the 14-day wait.
+    function restoreAccount(uint256 id, address newKey) external onlyAdmin {
+        if (!frozen[id]) revert NotFrozen();
+        if (!_requests[id][recoveryRound[id]][newKey].requested) revert NoRequest();
+        _newRound(id);
+        frozen[id] = false;
+        _setKey(id, newKey);
+        emit AccountRestored(id, newKey);
     }
 
     // ---------------------------------------------------------------- views

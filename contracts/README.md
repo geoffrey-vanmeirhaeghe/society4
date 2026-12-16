@@ -17,7 +17,7 @@ You always create the new key on your new device yourself; approvers never hold 
 
 **Real history** means one of you vouched for the other, or the history source (circles, later; see `src/IHistory.sol`) says you share a circle or confirmed contributions.
 
-**Fraud:** every approval is recorded. If the core team (after a circle conversation) or a plugin (that proved the real person's identity) declares a recovery fraudulent, its approvers lose their membership and the hijacked key is frozen until the real person recovers.
+**Fraud:** every approval is recorded. If the core team (after a circle conversation) or a plugin (that proved the real person's identity) declares a recovery fraudulent, its approvers lose their membership and the hijacked key is frozen until the real person recovers. The core team can undo the block: give membership back to approvers who were fooled, and hand a frozen account straight back to the real person on a key they made themselves.
 
 ## Run the tests
 

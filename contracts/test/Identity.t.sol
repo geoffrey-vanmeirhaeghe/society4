@@ -319,7 +319,67 @@ contract IdentityTest is Test {
         id.declareFraud(rid);
     }
 
+    function test_coreTeamReinstatesFooledApprover() public {
+        _fraudOnAlice();
+        assertFalse(id.person(b).member);
+
+        vm.prank(admin);
+        id.reinstateMember(b);
+        assertTrue(id.person(b).member);
+        assertFalse(id.person(c).member);
+    }
+
+    function test_onlyRevokedPeopleCanBeReinstated() public {
+        vm.prank(admin);
+        vm.expectRevert(Identity.NotRevoked.selector);
+        id.reinstateMember(f);
+    }
+
+    function test_coreTeamRestoresFrozenAccountAtOnce() public {
+        _fraudOnAlice();
+        _request(a, newPhone); // the real Alice, from her new phone
+
+        vm.prank(admin);
+        id.restoreAccount(a, newPhone);
+        assertEq(id.person(a).key, newPhone);
+        assertFalse(id.frozen(a));
+    }
+
+    function test_coreTeamOnlyRestoresToKeyThePersonMade() public {
+        _fraudOnAlice();
+        vm.prank(admin);
+        vm.expectRevert(Identity.NoRequest.selector);
+        id.restoreAccount(a, makeAddr("adminsChoice"));
+    }
+
+    function test_coreTeamOnlyRestoresFrozenAccounts() public {
+        _request(a, newPhone);
+        vm.prank(admin);
+        vm.expectRevert(Identity.NotFrozen.selector);
+        id.restoreAccount(a, newPhone);
+    }
+
+    function test_onlyCoreTeamUndoesFraudBlocks() public {
+        _fraudOnAlice();
+        _request(a, newPhone);
+        vm.startPrank(frank);
+        vm.expectRevert(Identity.NotAdmin.selector);
+        id.reinstateMember(b);
+        vm.expectRevert(Identity.NotAdmin.selector);
+        id.restoreAccount(a, newPhone);
+    }
+
     // ------------------------------------------------------------ helpers
+
+    function _fraudOnAlice() internal returns (uint256 rid) {
+        address thief = makeAddr("thief");
+        _request(a, thief);
+        _approve4(a, thief);
+        vm.warp(block.timestamp + 14 days);
+        rid = id.completeRecovery(a, thief);
+        vm.prank(admin);
+        id.declareFraud(rid);
+    }
 
     function _candidate(address key) internal returns (uint256 n) {
         vm.prank(key);
