@@ -114,3 +114,21 @@ jobs:
         run: npm run bundle
         env:
           EXPO_NO_TELEMETRY: 1
+
+  starter:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [server, web, native]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Starter unit tests
+        if: matrix.template == 'server'
+        run: npm test
+        working-directory: packages/create-society4-app
+      - name: Create a ${{ matrix.template }} app with the starter, install and check it
+        run: packages/create-society4-app/test/smoke.sh ${{ matrix.template }}

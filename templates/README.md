@@ -1,5 +1,18 @@
 # Society4 app templates
 
+## Start a new app
+
+```sh
+npx create-society4-app my-app --template web     # or server, or native
+```
+
+This copies only the template you pick into a new folder, connected to the published
+`@society4/*` packages. No need to clone this repository. Without any tools, use GitHub's
+**Use this template** button on the `society4-template-server`, `society4-template-web` or
+`society4-template-native` repositories instead.
+
+## What's here
+
 Starting points for app teams. Each template is already connected to the Society4 backbone and
 follows the Society4 technical standards, so a new app starts out compliant.
 
@@ -14,6 +27,9 @@ Shared building blocks live in [`../packages`](../packages):
 - [`@society4/theme`](../packages/theme): one set of design tokens (colours, radius, font) for web and native. CI checks every colour pair against WCAG 2.2 AA contrast.
 - [`@society4/i18n`](../packages/i18n): shared texts in Dutch, French, German and English. CI checks every language has every text.
 - [`@society4/dev-login`](../packages/dev-login): a stand-in for "Log in with Society4" for local work and tests. Development only.
+- [`create-society4-app`](../packages/create-society4-app): the starter command.
+
+The packages are published to npm with versions, so app teams use them without touching this repository.
 
 Each template opens in a ready-made dev container (`.devcontainer/template-*`), so anyone can run
 it within minutes: open the repo in VS Code or GitHub Codespaces and pick the template's container.

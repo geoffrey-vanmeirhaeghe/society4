@@ -5,11 +5,27 @@
   "license": "EUPL-1.2",
   "type": "module",
   "exports": {
-    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
     "./locales/*.json": "./locales/*.json"
   },
-  "files": ["index.js", "index.d.ts", "locales"],
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "locales"
+  ],
   "scripts": {
     "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/geoffrey-vanmeirhaeghe/society4.git",
+    "directory": "packages/i18n"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }
