@@ -18,7 +18,7 @@ jobs:
       matrix:
         dir: [server, web, packages/dev-login, templates/server]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
