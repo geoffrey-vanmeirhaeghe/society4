@@ -9,7 +9,7 @@ jobs:
   packages:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -29,7 +29,7 @@ jobs:
       run:
         working-directory: templates/server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -45,7 +45,7 @@ jobs:
       run:
         working-directory: templates/server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start with the dev login and log in end to end
         run: |
           docker compose up -d --build --wait
@@ -62,7 +62,7 @@ jobs:
       run:
         working-directory: templates/web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -83,7 +83,7 @@ jobs:
   web-docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build the image and serve the public page
         run: |
           docker build -f templates/web/Dockerfile -t s4-web .
@@ -98,7 +98,7 @@ jobs:
       run:
         working-directory: templates/native
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
