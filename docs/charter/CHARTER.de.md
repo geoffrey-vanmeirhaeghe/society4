@@ -52,3 +52,16 @@ Jede Entscheidung kann einer Abstimmung aller Mitglieder unterworfen werden, wen
 Alle befolgen den [Verhaltenskodex](../code-of-conduct/CODE_OF_CONDUCT.de.md). Meldungen gehen an das Kernteam und später an den Rat. Niemand bearbeitet eine Meldung über sich selbst.
 
 Meldeadresse: wird vom Kernteam festgelegt.
+
+## 8. Durchsetzung der Regeln bei Apps
+
+Jede Society4-App befolgt den [Datenschutzstandard](../privacy/PRIVACY.de.md) und die Regeln des Rückgrats. Verstößt eine App dagegen:
+
+| Verstoß | Beispiele | Was passiert |
+|---|---|---|
+| **Schwer** | ein Datenleck, Verkauf von Daten, Missbrauch von Daten | Die App wird **sofort pausiert** oder direkt **geschlossen**. |
+| **Mittel** | fehlende Verschlüsselung, Tracking-Tools, eine ignorierte Löschanfrage | Eine **Warnung mit Frist** zur Behebung. Nicht rechtzeitig behoben: Die App wird **pausiert**. |
+| **Gering** | eine veraltete Datenschutzerklärung, eine fehlende Sprache | Eine **Warnung mit Frist** zur Behebung. Nicht rechtzeitig behoben: Die **Nutzer der App werden informiert**, dass das Kernteam Verstöße festgestellt hat. |
+
+- Entscheidungen trifft das Kernteam, später der Rat; sie werden **öffentlich** im Entscheidungsprotokoll **festgehalten**.
+- Ein App-Team kann über einen RFC **Einspruch einlegen**.

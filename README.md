@@ -28,5 +28,7 @@ There is no token and no currency. The backbone keeps a confirmed record of who 
 
 - [Charter](docs/charter/CHARTER.nl.md) (NL · [FR](docs/charter/CHARTER.fr.md) · [DE](docs/charter/CHARTER.de.md) · [EN](docs/charter/CHARTER.en.md)): who decides what, seats, elections and languages.
 - [Code of conduct](docs/code-of-conduct/CODE_OF_CONDUCT.nl.md) (NL · [FR](docs/code-of-conduct/CODE_OF_CONDUCT.fr.md) · [DE](docs/code-of-conduct/CODE_OF_CONDUCT.de.md) · [EN](docs/code-of-conduct/CODE_OF_CONDUCT.en.md)).
+- [Privacy standard](docs/privacy/PRIVACY.nl.md) (NL · [FR](docs/privacy/PRIVACY.fr.md) · [DE](docs/privacy/PRIVACY.de.md) · [EN](docs/privacy/PRIVACY.en.md)): the rules every app follows, and what happens when one doesn't.
+- [Security](SECURITY.md): how to report a vulnerability.
 - [Contributing](CONTRIBUTING.md): how to help, and the DCO sign-off.
 - [RFCs](rfcs/README.md): how to propose changes to the foundations, and the [decision log](decisions/README.md).

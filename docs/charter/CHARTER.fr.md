@@ -52,3 +52,16 @@ Les modifications des fondations passent par une RFC : chacun peut rédiger une 
 Chacun respecte le [code de conduite](../code-of-conduct/CODE_OF_CONDUCT.fr.md). Les signalements sont adressés à l'équipe centrale, puis plus tard au conseil. Personne ne traite un signalement qui le concerne.
 
 Adresse de signalement : à définir par l'équipe centrale.
+
+## 8. Faire respecter les règles par les apps
+
+Chaque app Society4 respecte la [norme de vie privée](../privacy/PRIVACY.fr.md) et les règles de la colonne vertébrale. Quand une app les enfreint :
+
+| Infraction | Exemples | Ce qui se passe |
+|---|---|---|
+| **Grave** | une fuite de données, la vente de données, un abus de données | L'app est **suspendue immédiatement**, ou **fermée** directement. |
+| **Moyenne** | chiffrement manquant, outils de pistage, demande de suppression ignorée | Un **avertissement avec un délai** pour corriger. Pas corrigé à temps : l'app est **suspendue**. |
+| **Mineure** | une déclaration de confidentialité dépassée, une langue manquante | Un **avertissement avec un délai** pour corriger. Pas corrigé à temps : les **utilisateurs de l'app sont informés** que l'équipe centrale a constaté des infractions. |
+
+- Les décisions sont prises par l'équipe centrale, plus tard par le conseil, et sont **consignées publiquement** dans le registre des décisions.
+- Une équipe d'app peut **faire appel** via une RFC.

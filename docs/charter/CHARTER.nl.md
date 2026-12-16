@@ -52,3 +52,16 @@ Wijzigingen aan de fundamenten verlopen via een RFC: iedereen kan een voorstel s
 Iedereen volgt de [gedragscode](../code-of-conduct/CODE_OF_CONDUCT.nl.md). Meldingen gaan naar het kernteam, en later naar de raad. Niemand behandelt een melding over zichzelf.
 
 Meldadres: wordt vastgelegd door het kernteam.
+
+## 8. De regels doen naleven bij apps
+
+Elke Society4-app volgt de [privacystandaard](../privacy/PRIVACY.nl.md) en de regels van de ruggengraat. Breekt een app ze:
+
+| Inbreuk | Voorbeelden | Wat er gebeurt |
+|---|---|---|
+| **Ernstig** | een datalek, gegevens verkopen, misbruik van gegevens | De app wordt **meteen gepauzeerd**, of meteen **gesloten**. |
+| **Middelmatig** | ontbrekende versleuteling, trackingtools, een verwijderverzoek negeren | Een **waarschuwing met een termijn** om het op te lossen. Niet op tijd opgelost: de app wordt **gepauzeerd**. |
+| **Klein** | een verouderde privacyverklaring, een ontbrekende taal | Een **waarschuwing met een termijn** om het op te lossen. Niet op tijd opgelost: de **gebruikers van de app worden verwittigd** dat het kernteam inbreuken vond. |
+
+- Beslissingen worden genomen door het kernteam, later door de raad, en worden **openbaar bijgehouden** in het beslissingslogboek.
+- Een appteam kan **in beroep gaan** via een RFC.
