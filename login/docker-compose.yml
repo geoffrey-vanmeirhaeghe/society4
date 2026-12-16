@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: EUPL-1.2
+# The Society4 login on your own computer:
+#   docker compose up -d --build      (first start takes a minute)
+#   node apply.mjs                    (puts the realm, texts and apps in place)
+# Then open http://localhost:8080/realms/society4/account to sign up with a passkey.
+# Admin console: http://localhost:8080/admin (admin / admin, local only).
+services:
+  login-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${LOGIN_DB_PASSWORD:-keycloak}
+      POSTGRES_DB: keycloak
+    volumes:
+      - login-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 5s
+      retries: 10
+
+  login:
+    build: .
+    image: society4-login:local
+    # start-dev: plain http on localhost. Production uses "start" behind https (see README).
+    command: ["start-dev"]
+    environment:
+      KC_DB: postgres
+      KC_HEALTH_ENABLED: "true"
+      KC_DB_URL: jdbc:postgresql://login-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${LOGIN_DB_PASSWORD:-keycloak}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${LOGIN_ADMIN_PASSWORD:-admin}
+      # Where new people and passkeys are announced (the backbone server). Empty = not sent.
+      KC_SPI_EVENTS_LISTENER__SOCIETY4__URL: ${SOCIETY4_EVENTS_URL:-}
+      KC_SPI_EVENTS_LISTENER__SOCIETY4__SECRET: ${SOCIETY4_EVENTS_SECRET:-}
+    ports:
+      - "8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      login-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      retries: 60
+
+volumes:
+  login-db:

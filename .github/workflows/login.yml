@@ -1,0 +1,56 @@
+# The central Society4 login (login/): extension unit tests, app rules, and a full passkey run.
+name: login
+
+on:
+  push:
+    branches: [main]
+    paths: ["login/**", ".github/workflows/login.yml"]
+  pull_request:
+    paths: ["login/**", ".github/workflows/login.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: login/extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: mvn -B package
+
+  e2e:
+    runs-on: ubuntu-latest
+    env:
+      SOCIETY4_EVENTS_URL: http://host.docker.internal:4999/events
+      SOCIETY4_EVENTS_SECRET: ci-only-secret-ci-only-secret-12345678
+      KEYCLOAK_ADMIN_USER: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and start the login
+        working-directory: login
+        run: docker compose up -d --build --wait
+      - name: "Apply the configuration twice (it must be safe to repeat)"
+        working-directory: login
+        run: node apply.mjs && node apply.mjs
+      - name: Install test tools
+        working-directory: login/test
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Test
+        working-directory: login/test
+        run: npm test
+      - name: Login logs
+        if: failure()
+        working-directory: login
+        run: docker compose logs login | tail -200
