@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: EUPL-1.2
 pragma solidity ^0.8.24;
 
 import {PasskeyAccount} from "./PasskeyAccount.sol";
