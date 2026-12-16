@@ -3,10 +3,27 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {Identity} from "../src/Identity.sol";
+import {IHistory} from "../src/IHistory.sol";
+
+/// @dev Stand-in for circles: the test decides who shares history.
+contract MockHistory is IHistory {
+    mapping(uint256 => mapping(uint256 => bool)) public linked;
+
+    function link(uint256 a, uint256 b) external {
+        linked[a][b] = true;
+        linked[b][a] = true;
+    }
+
+    function hasHistory(uint256 a, uint256 b) external view returns (bool) {
+        return linked[a][b];
+    }
+}
 
 contract IdentityTest is Test {
     Identity id;
-    address founder = makeAddr("founder");
+    MockHistory hist;
+    address admin = makeAddr("admin");
+    address eid = makeAddr("eidPlugin");
 
     address alice = makeAddr("alice");
     address bob = makeAddr("bob");
@@ -15,6 +32,7 @@ contract IdentityTest is Test {
     address erin = makeAddr("erin");
     address frank = makeAddr("frank");
     address newcomer = makeAddr("newcomer");
+    address newPhone = makeAddr("newPhone");
 
     uint256 a;
     uint256 b;
@@ -24,8 +42,9 @@ contract IdentityTest is Test {
     uint256 f;
 
     function setUp() public {
-        id = new Identity(founder);
-        vm.startPrank(founder);
+        id = new Identity(admin);
+        hist = new MockHistory();
+        vm.startPrank(admin);
         a = id.addFounder(alice);
         b = id.addFounder(bob);
         c = id.addFounder(carol);
@@ -33,47 +52,56 @@ contract IdentityTest is Test {
         e = id.addFounder(erin);
         f = id.addFounder(frank);
         id.closeFounding();
+        id.setHistory(hist);
+        id.setPlugin(eid, true);
         vm.stopPrank();
+
+        // Alice shares circles with bob, carol, dave and erin, but not frank.
+        hist.link(a, b);
+        hist.link(a, c);
+        hist.link(a, d);
+        hist.link(a, e);
     }
 
-    // ------------------------------------------------------------ founding
+    // ------------------------------------------------------------ founding and core team
 
     function test_foundersAreMembers() public view {
         assertTrue(id.isMember(alice));
         assertEq(id.personCount(), 6);
     }
 
-    function test_onlyFounderCanAddFounders() public {
-        Identity fresh = new Identity(founder);
-        vm.expectRevert(Identity.NotFounder.selector);
+    function test_onlyAdminCanAddFounders() public {
+        Identity fresh = new Identity(admin);
+        vm.expectRevert(Identity.NotAdmin.selector);
         fresh.addFounder(alice);
     }
 
     function test_noFoundersAfterClosing() public {
-        vm.prank(founder);
-        vm.expectRevert(Identity.NotFounder.selector);
+        vm.prank(admin);
+        vm.expectRevert(Identity.FoundingClosedAlready.selector);
         id.addFounder(newcomer);
+    }
+
+    function test_onlyAdminApprovesPlugins() public {
+        vm.prank(alice);
+        vm.expectRevert(Identity.NotAdmin.selector);
+        id.setPlugin(alice, true);
     }
 
     // ------------------------------------------------------------ joining
 
     function test_twoVouchesMakeAMember() public {
-        vm.prank(newcomer);
-        uint256 n = id.requestToJoin();
-        assertFalse(id.isMember(newcomer));
-
+        uint256 n = _candidate(newcomer);
         vm.prank(alice);
         id.vouch(n);
         assertFalse(id.isMember(newcomer));
-
         vm.prank(bob);
         id.vouch(n);
         assertTrue(id.isMember(newcomer));
     }
 
     function test_cannotVouchTwice() public {
-        vm.prank(newcomer);
-        uint256 n = id.requestToJoin();
+        uint256 n = _candidate(newcomer);
         vm.startPrank(alice);
         id.vouch(n);
         vm.expectRevert(Identity.AlreadyVouched.selector);
@@ -81,12 +109,9 @@ contract IdentityTest is Test {
     }
 
     function test_candidatesCannotVouch() public {
-        vm.prank(newcomer);
-        uint256 n = id.requestToJoin();
+        uint256 n = _candidate(newcomer);
         address other = makeAddr("other");
-        vm.prank(other);
-        id.requestToJoin();
-
+        _candidate(other);
         vm.prank(other);
         vm.expectRevert(Identity.NotMember.selector);
         id.vouch(n);
@@ -104,125 +129,21 @@ contract IdentityTest is Test {
         id.requestToJoin();
     }
 
-    // ------------------------------------------------------------ guardians
-
-    function test_needsFourOrFiveGuardians() public {
-        vm.startPrank(alice);
-        vm.expectRevert(Identity.BadGuardianCount.selector);
-        id.setGuardians(_ids(b, c, d));
-
-        id.setGuardians(_ids(b, c, d, e));
-        id.setGuardians(_ids5(b, c, d, e, f));
-        assertEq(id.guardiansOf(a).length, 5);
+    function test_pluginAdmitsWithoutVouches() public {
+        vm.prank(eid);
+        id.admitByPlugin(newcomer);
+        assertTrue(id.isMember(newcomer));
     }
 
-    function test_cannotBeOwnGuardian() public {
+    function test_onlyPluginsAdmit() public {
         vm.prank(alice);
-        vm.expectRevert(abi.encodeWithSelector(Identity.BadGuardian.selector, a));
-        id.setGuardians(_ids(a, b, c, d));
+        vm.expectRevert(Identity.NotPlugin.selector);
+        id.admitByPlugin(newcomer);
     }
 
-    function test_noDuplicateGuardians() public {
-        vm.prank(alice);
-        vm.expectRevert(abi.encodeWithSelector(Identity.BadGuardian.selector, b));
-        id.setGuardians(_ids(b, b, c, d));
-    }
-
-    function test_replacingGuardiansRemovesOldOnes() public {
-        vm.startPrank(alice);
-        id.setGuardians(_ids(b, c, d, e));
-        id.setGuardians(_ids(c, d, e, f));
-        assertFalse(id.isGuardian(a, b));
-        assertTrue(id.isGuardian(a, f));
-    }
-
-    // ------------------------------------------------------------ recovery
-
-    function test_fourGuardiansRecoverAfterDelay() public {
-        _guardAlice();
-        address lostPhone = alice;
-        address newPhone = makeAddr("newPhone");
-
-        _approve(newPhone, bob, carol, dave, erin);
-
-        vm.expectRevert(Identity.RecoveryNotReady.selector);
-        id.completeRecovery(a);
-
-        vm.warp(block.timestamp + id.RECOVERY_DELAY());
-        id.completeRecovery(a);
-
-        assertEq(id.person(a).key, newPhone);
-        assertEq(id.idOf(newPhone), a);
-        assertEq(id.idOf(lostPhone), 0);
-        assertTrue(id.person(a).member);
-    }
-
-    function test_threeGuardiansAreNotEnough() public {
-        _guardAlice();
-        address newPhone = makeAddr("newPhone");
-        vm.prank(bob);
-        id.approveRecovery(a, newPhone);
-        vm.prank(carol);
-        id.approveRecovery(a, newPhone);
-        vm.prank(dave);
-        id.approveRecovery(a, newPhone);
-
-        vm.warp(block.timestamp + 30 days);
-        vm.expectRevert(Identity.RecoveryNotReady.selector);
-        id.completeRecovery(a);
-    }
-
-    function test_guardiansMustAgreeOnKey() public {
-        _guardAlice();
-        vm.prank(bob);
-        id.approveRecovery(a, makeAddr("one"));
-        vm.prank(carol);
-        vm.expectRevert(Identity.DifferentRecoveryInProgress.selector);
-        id.approveRecovery(a, makeAddr("two"));
-    }
-
-    function test_nonGuardianCannotApprove() public {
-        _guardAlice();
-        vm.prank(frank);
-        vm.expectRevert(Identity.NotGuardian.selector);
-        id.approveRecovery(a, makeAddr("newPhone"));
-    }
-
-    function test_guardianCannotApproveTwice() public {
-        _guardAlice();
-        vm.startPrank(bob);
-        id.approveRecovery(a, makeAddr("newPhone"));
-        vm.expectRevert(Identity.AlreadyApproved.selector);
-        id.approveRecovery(a, makeAddr("newPhone"));
-    }
-
-    function test_ownerCanCancelUnwantedRecovery() public {
-        _guardAlice();
-        _approve(makeAddr("thief"), bob, carol, dave, erin);
-
-        vm.prank(alice);
-        id.cancelRecovery();
-
-        vm.warp(block.timestamp + id.RECOVERY_DELAY());
-        vm.expectRevert(Identity.RecoveryNotReady.selector);
-        id.completeRecovery(a);
-        assertEq(id.person(a).key, alice);
-    }
-
-    function test_newGuardiansResetRecovery() public {
-        _guardAlice();
-        vm.prank(bob);
-        id.approveRecovery(a, makeAddr("newPhone"));
-
-        vm.prank(alice);
-        id.setGuardians(_ids(b, c, d, f));
-        assertEq(id.pendingRecovery(a).approvals, 0);
-    }
-
-    // ------------------------------------------------------------ keys
+    // ------------------------------------------------------------ your own keys
 
     function test_changeKeyKeepsIdentity() public {
-        address newPhone = makeAddr("newPhone");
         vm.prank(alice);
         id.changeKey(newPhone);
         assertEq(id.idOf(newPhone), a);
@@ -236,36 +157,188 @@ contract IdentityTest is Test {
         id.changeKey(bob);
     }
 
+    function test_backupKeyRecoversAtOnce() public {
+        address card = makeAddr("recoveryCard");
+        vm.prank(alice);
+        id.setBackupKey(card);
+
+        vm.prank(card);
+        id.recoverWithBackup(newPhone);
+        assertEq(id.person(a).key, newPhone);
+    }
+
+    function test_strangerKeyIsNotABackup() public {
+        vm.prank(makeAddr("stranger"));
+        vm.expectRevert(Identity.UnknownKey.selector);
+        id.recoverWithBackup(newPhone);
+    }
+
+    // ------------------------------------------------------------ social recovery
+
+    function test_fourApproversWithHistoryRecoverAfter14Days() public {
+        _request(a, newPhone);
+        _approve4(a, newPhone);
+
+        vm.warp(block.timestamp + 14 days - 1);
+        vm.expectRevert(Identity.RecoveryNotReady.selector);
+        id.completeRecovery(a, newPhone);
+
+        vm.warp(block.timestamp + 1);
+        id.completeRecovery(a, newPhone);
+        assertEq(id.person(a).key, newPhone);
+        assertEq(id.idOf(alice), 0);
+        assertEq(id.recovery(0).approvers.length, 4);
+    }
+
+    function test_threeApproversAreNotEnough() public {
+        _request(a, newPhone);
+        vm.prank(bob);
+        id.approveRecovery(a, newPhone);
+        vm.prank(carol);
+        id.approveRecovery(a, newPhone);
+        vm.prank(dave);
+        id.approveRecovery(a, newPhone);
+
+        vm.warp(block.timestamp + 60 days);
+        vm.expectRevert(Identity.RecoveryNotReady.selector);
+        id.completeRecovery(a, newPhone);
+    }
+
+    function test_approverNeedsSharedHistory() public {
+        _request(a, newPhone);
+        vm.prank(frank);
+        vm.expectRevert(Identity.NoSharedHistory.selector);
+        id.approveRecovery(a, newPhone);
+    }
+
+    function test_voucherCountsAsHistory() public {
+        uint256 n = _candidate(newcomer);
+        vm.prank(frank);
+        id.vouch(n);
+        assertTrue(id.sharesHistory(f, n));
+    }
+
+    function test_approversOnlyConfirmTheKeyThePersonMade() public {
+        // Nobody can approve a key that wasn't requested from that key itself.
+        vm.prank(bob);
+        vm.expectRevert(Identity.NoRequest.selector);
+        id.approveRecovery(a, makeAddr("bobsOtherKey"));
+    }
+
+    function test_cannotApproveTwice() public {
+        _request(a, newPhone);
+        vm.startPrank(bob);
+        id.approveRecovery(a, newPhone);
+        vm.expectRevert(Identity.AlreadyApproved.selector);
+        id.approveRecovery(a, newPhone);
+    }
+
+    function test_ownerCanCancelDuringWait() public {
+        _request(a, newPhone);
+        _approve4(a, newPhone);
+
+        vm.prank(alice);
+        id.cancelRecovery();
+
+        vm.warp(block.timestamp + 14 days);
+        vm.expectRevert(Identity.RecoveryNotReady.selector);
+        id.completeRecovery(a, newPhone);
+        assertEq(id.person(a).key, alice);
+    }
+
+    function test_requestRaisesAlertEvent() public {
+        vm.expectEmit(true, false, false, true);
+        emit Identity.RecoveryRequested(a, newPhone);
+        _request(a, newPhone);
+    }
+
+    // ------------------------------------------------------------ plugin recovery
+
+    function test_pluginRecoveryAlsoWaits14Days() public {
+        _request(a, newPhone);
+        vm.prank(eid);
+        id.approveRecoveryByPlugin(a, newPhone);
+
+        vm.expectRevert(Identity.RecoveryNotReady.selector);
+        id.completeRecovery(a, newPhone);
+
+        vm.warp(block.timestamp + 14 days);
+        id.completeRecovery(a, newPhone);
+        assertEq(id.person(a).key, newPhone);
+        assertEq(id.recovery(0).plugin, eid);
+    }
+
+    function test_onlyPluginsApproveAsPlugin() public {
+        _request(a, newPhone);
+        vm.prank(bob);
+        vm.expectRevert(Identity.NotPlugin.selector);
+        id.approveRecoveryByPlugin(a, newPhone);
+    }
+
+    // ------------------------------------------------------------ fraud
+
+    function test_fraudRevokesApproversAndFreezesHijackedKey() public {
+        address thief = makeAddr("thief");
+        _request(a, thief);
+        _approve4(a, thief);
+        vm.warp(block.timestamp + 14 days);
+        uint256 rid = id.completeRecovery(a, thief);
+
+        vm.prank(admin);
+        id.declareFraud(rid);
+
+        assertFalse(id.person(b).member);
+        assertFalse(id.person(c).member);
+        assertFalse(id.person(d).member);
+        assertFalse(id.person(e).member);
+        assertTrue(id.frozen(a));
+
+        // The thief can no longer act or block the real person's recovery.
+        vm.prank(thief);
+        vm.expectRevert(Identity.Frozen.selector);
+        id.cancelRecovery();
+
+        // The real Alice gets back in through a plugin.
+        _request(a, newPhone);
+        vm.prank(eid);
+        id.approveRecoveryByPlugin(a, newPhone);
+        vm.warp(block.timestamp + 14 days);
+        id.completeRecovery(a, newPhone);
+        assertEq(id.person(a).key, newPhone);
+        assertFalse(id.frozen(a));
+    }
+
+    function test_onlyAdminOrPluginDeclaresFraud() public {
+        _request(a, newPhone);
+        _approve4(a, newPhone);
+        vm.warp(block.timestamp + 14 days);
+        uint256 rid = id.completeRecovery(a, newPhone);
+
+        vm.prank(frank);
+        vm.expectRevert(Identity.NotAdmin.selector);
+        id.declareFraud(rid);
+    }
+
     // ------------------------------------------------------------ helpers
 
-    function _guardAlice() internal {
-        vm.prank(alice);
-        id.setGuardians(_ids(b, c, d, e));
+    function _candidate(address key) internal returns (uint256 n) {
+        vm.prank(key);
+        n = id.requestToJoin();
     }
 
-    function _approve(address newKey, address g1, address g2, address g3, address g4) internal {
-        vm.prank(g1);
-        id.approveRecovery(a, newKey);
-        vm.prank(g2);
-        id.approveRecovery(a, newKey);
-        vm.prank(g3);
-        id.approveRecovery(a, newKey);
-        vm.prank(g4);
-        id.approveRecovery(a, newKey);
+    function _request(uint256 who, address key) internal {
+        vm.prank(key);
+        id.requestRecovery(who);
     }
 
-    function _ids(uint256 x, uint256 y, uint256 z) internal pure returns (uint256[] memory r) {
-        r = new uint256[](3);
-        (r[0], r[1], r[2]) = (x, y, z);
-    }
-
-    function _ids(uint256 w, uint256 x, uint256 y, uint256 z) internal pure returns (uint256[] memory r) {
-        r = new uint256[](4);
-        (r[0], r[1], r[2], r[3]) = (w, x, y, z);
-    }
-
-    function _ids5(uint256 v, uint256 w, uint256 x, uint256 y, uint256 z) internal pure returns (uint256[] memory r) {
-        r = new uint256[](5);
-        (r[0], r[1], r[2], r[3], r[4]) = (v, w, x, y, z);
+    function _approve4(uint256 who, address key) internal {
+        vm.prank(bob);
+        id.approveRecovery(who, key);
+        vm.prank(carol);
+        id.approveRecovery(who, key);
+        vm.prank(dave);
+        id.approveRecovery(who, key);
+        vm.prank(erin);
+        id.approveRecovery(who, key);
     }
 }
