@@ -1,0 +1,31 @@
+# One-command install for an app team:  S4_DATA_KEY=$(openssl rand -base64 32) docker compose up -d
+# Keep S4_DATA_KEY safe: without it the stored details can't be read.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: society4
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-society4}
+      POSTGRES_DB: society4
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U society4"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  server:
+    build: ./server
+    environment:
+      DATABASE_URL: postgres://society4:${POSTGRES_PASSWORD:-society4}@db:5432/society4
+      S4_DATA_KEY: ${S4_DATA_KEY:?Set S4_DATA_KEY to a base64 32-byte key, e.g. openssl rand -base64 32}
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
