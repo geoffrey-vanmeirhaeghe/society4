@@ -7,7 +7,7 @@ follows the Society4 technical standards, so a new app starts out compliant.
 | --- | --- | --- |
 | [`server/`](server/) | Data and service apps: an API behind "Log in with Society4" | ready |
 | [`web/`](web/) (Next.js, shadcn/ui, Tailwind) | Public pages (SEO) and the web version of a logged-in app | ready |
-| `native/` (Expo, NativeWind, React Native Reusables) | iOS and Android apps | next |
+| [`native/`](native/) (Expo, NativeWind, React Native Reusables) | iOS and Android apps | ready |
 
 Shared building blocks live in [`../packages`](../packages):
 
@@ -31,10 +31,12 @@ with, must:
    confirmations on-chain, never personal data. Don't log tokens or personal details.
 4. **Speak the region's languages.** In Belgium: Dutch, French and German, plus English, from day one.
    Dutch is the default.
-5. **Be accessible.** Meet WCAG 2.2 level AA, and check it automatically in CI.
-6. **Use the shared theme** for colours and shapes, so Society4 apps feel like one family.
-7. **Be open source** under EUPL-1.2, with DCO sign-off on every commit.
-8. **Connect the same way.** Talk to the backbone contracts and services through the same APIs
+5. **Show when it's a test.** While connected to the Chiado testnet, show the TEST VERSION banner
+   on every screen.
+6. **Be accessible.** Meet WCAG 2.2 level AA, and check it automatically in CI.
+7. **Use the shared theme** for colours and shapes, so Society4 apps feel like one family.
+8. **Be open source** under EUPL-1.2, with DCO sign-off on every commit.
+9. **Connect the same way.** Talk to the backbone contracts and services through the same APIs
    the templates use.
 
 The templates are the easiest way to meet these rules. They are a starting point, not a cage.

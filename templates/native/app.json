@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Society4",
+    "slug": "society4-template",
+    "scheme": "society4template",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": true, "bundleIdentifier": "org.society4.template" },
+    "android": { "package": "org.society4.template" },
+    "plugins": ["expo-router", "expo-secure-store", "expo-localization", "expo-web-browser"],
+    "experiments": { "typedRoutes": false }
+  }
+}

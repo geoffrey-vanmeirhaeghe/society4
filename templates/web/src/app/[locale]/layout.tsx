@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { SkipLink } from "@/components/skip-link";
 import { SiteHeader } from "@/components/site-header";
+import { TestBanner } from "@/components/test-banner";
 import { LOCALES, getT, isLocale } from "@/lib/i18n";
 import "../globals.css";
 
@@ -42,6 +43,7 @@ export default async function LocaleLayout({ children, params }: { children: Rea
       </head>
       <body className="min-h-dvh">
         <SkipLink label={t("app.skipToContent")} />
+        <TestBanner label={t("app.testVersion")} />
         <SiteHeader locale={locale} />
         <main id="main" tabIndex={-1} className="outline-none">
           {children}

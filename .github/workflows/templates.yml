@@ -91,3 +91,26 @@ jobs:
             -e APP_URL=http://localhost:3000 -e SESSION_SECRET=ci-only-secret-ci-only-secret-12345 s4-web
           for i in $(seq 1 30); do curl -sf localhost:3000/nl | grep -q "Help elkaar" && exit 0; sleep 2; done
           exit 1
+
+  native:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: templates/native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: templates/native/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Accessibility lint
+        run: npm run lint
+      - name: Screens in four languages, accessibility checks
+        run: npm test
+      - name: iOS and Android bundles build
+        run: npm run bundle
+        env:
+          EXPO_NO_TELEMETRY: 1

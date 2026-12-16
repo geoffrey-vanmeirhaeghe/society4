@@ -71,3 +71,8 @@ test("logging out ends the session", async ({ page }) => {
   await page.goto("/en/app");
   await expect(page.getByRole("heading", { name: "Society4 dev login" })).toBeVisible();
 });
+
+test("a TEST VERSION banner shows while connected to the testnet", async ({ page }) => {
+  await page.goto("/en");
+  await expect(page.getByRole("note")).toHaveText(/TEST VERSION/);
+});

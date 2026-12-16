@@ -11,5 +11,6 @@
   "error.forbidden": "You don't have access to this page.",
   "error.notFound": "This page doesn't exist.",
   "error.server": "Something went wrong. Please try again later.",
-  "hello.greeting": "Hi {name}, welcome to Society4."
+  "hello.greeting": "Hi {name}, welcome to Society4.",
+  "app.testVersion": "TEST VERSION: this runs on a test network. Nothing here is real or permanent."
 }
