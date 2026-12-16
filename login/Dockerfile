@@ -2,7 +2,7 @@
 # The Society4 login: Keycloak with passkeys and the Society4 extension built in.
 # Build from this folder:  docker build -t society4-login .
 
-FROM maven:3.9-eclipse-temurin-21 AS extension
+FROM maven:3.10.0-eclipse-temurin-27 AS extension
 WORKDIR /src
 COPY extension/pom.xml .
 RUN mvn -B -q dependency:go-offline
