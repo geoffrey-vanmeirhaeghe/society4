@@ -20,6 +20,14 @@ services:
     environment:
       DATABASE_URL: postgres://society4:${POSTGRES_PASSWORD:-society4}@db:5432/society4
       S4_DATA_KEY: ${S4_DATA_KEY:?Set S4_DATA_KEY to a base64 32-byte key, e.g. openssl rand -base64 32}
+      # Optional: leave S4_RPC_URL empty to run without the chain.
+      S4_RPC_URL: ${S4_RPC_URL:-}
+      S4_SERVER_KEY: ${S4_SERVER_KEY:-}
+      S4_APP_ID: ${S4_APP_ID:-}
+      S4_IDENTITY: ${S4_IDENTITY:-}
+      S4_CIRCLES: ${S4_CIRCLES:-}
+      S4_CONTRIBUTION_LOG: ${S4_CONTRIBUTION_LOG:-}
+      S4_PASSKEY_FACTORY: ${S4_PASSKEY_FACTORY:-}
     ports:
       - "3000:3000"
     depends_on:
