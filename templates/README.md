@@ -6,8 +6,8 @@ follows the Society4 technical standards, so a new app starts out compliant.
 | Template | Use it for | Status |
 | --- | --- | --- |
 | [`server/`](server/) | Data and service apps: an API behind "Log in with Society4" | ready |
-| `web/` (Next.js, shadcn/ui, Tailwind) | Public pages (SEO) and the web version of a logged-in app | next |
-| `native/` (Expo, NativeWind, React Native Reusables) | iOS and Android apps | after web |
+| [`web/`](web/) (Next.js, shadcn/ui, Tailwind) | Public pages (SEO) and the web version of a logged-in app | ready |
+| `native/` (Expo, NativeWind, React Native Reusables) | iOS and Android apps | next |
 
 Shared building blocks live in [`../packages`](../packages):
 
