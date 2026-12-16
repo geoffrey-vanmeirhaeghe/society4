@@ -7,6 +7,7 @@ import { buildBatch } from "./batches.js";
 import { anchorPending, ChainClient } from "./chain.js";
 import { loadKey } from "./crypto.js";
 import { fromPool, migrate } from "./db.js";
+import { createPendingWallets, keycloakAdmin } from "./login-events.js";
 
 const env = process.env;
 const BATCH_EVERY_MS = Number(env.S4_BATCH_EVERY_MS ?? 60 * 60 * 1000);
@@ -35,7 +36,35 @@ async function main() {
   const chain = chainFromEnv();
 
   const allowedTargets = [env.S4_IDENTITY, env.S4_CIRCLES, env.S4_CONTRIBUTION_LOG].filter(Boolean) as Address[];
-  const app = buildApi({ chain, allowedTargets, logger: true });
+  // Only the backbone's own server receives login messages (set S4_LOGIN_EVENTS_SECRET there).
+  const loginSecret = env.S4_LOGIN_EVENTS_SECRET;
+  if (loginSecret && loginSecret.length < 32) throw new Error("S4_LOGIN_EVENTS_SECRET must be at least 32 characters");
+  const loginAdmin = env.S4_LOGIN_URL
+    ? keycloakAdmin({
+        url: env.S4_LOGIN_URL,
+        realm: env.S4_LOGIN_REALM ?? "society4",
+        clientId: env.S4_LOGIN_CLIENT_ID ?? "society4-backbone",
+        clientSecret: env.S4_LOGIN_CLIENT_SECRET ?? "",
+      })
+    : undefined;
+  let walletsRunning = false;
+  const makeWallets = async () => {
+    if (!chain || walletsRunning) return;
+    walletsRunning = true;
+    try {
+      await createPendingWallets(db, chain, loginAdmin, { warn: (m: string) => app.log.warn(m) } as never);
+    } finally {
+      walletsRunning = false;
+    }
+  };
+
+  const app = buildApi({
+    chain,
+    allowedTargets,
+    logger: true,
+    loginEvents: loginSecret ? { db, secret: loginSecret, onRecorded: () => void makeWallets() } : undefined,
+  });
+  if (loginSecret) setInterval(() => void makeWallets(), 60_000);
 
   setInterval(async () => {
     try {

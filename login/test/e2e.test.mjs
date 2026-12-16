@@ -12,6 +12,8 @@ import { createHash, createHmac, createPrivateKey, createPublicKey, randomBytes,
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { createRemoteJWKSet, jwtVerify, decodeJwt } from "jose";
+// The backbone server's own code for writing the identity back into the login.
+import { keycloakAdmin } from "../../server/src/login-events.ts";
 
 const LOGIN = process.env.LOGIN_URL ?? "http://localhost:8080";
 const ISSUER = `${LOGIN}/realms/society4`;
@@ -166,6 +168,29 @@ test("the same person logs in again later with only their passkey", async () => 
   const tokens = await finishLogin(page, verifier);
   assert.equal(decodeJwt(tokens.access_token).sub, firstDevice.personId, "same person id as at sign-up");
   await shot(page, "4-back-in-app");
+});
+
+test("once the backbone has made the wallet, every app gets it in the person's tokens", async () => {
+  const wallet = "0x" + "ab".repeat(20);
+  const admin = keycloakAdmin({
+    url: LOGIN,
+    realm: "society4",
+    clientId: "society4-backbone",
+    clientSecret: process.env.SOCIETY4_BACKBONE_CLIENT_SECRET ?? "local-backbone-secret-local-backbone-1",
+  });
+  await admin.setIdentity(firstDevice.personId, wallet);
+  const { page, ctx } = firstDevice;
+  await ctx.clearCookies();
+  const verifier = await startLogin(page);
+  await page.locator("#authenticateWebAuthnButton").click();
+  const tokens = await finishLogin(page, verifier);
+  assert.equal(decodeJwt(tokens.access_token).society4_identity, wallet);
+  assert.equal(decodeJwt(tokens.access_token).name, "Ann Peeters", "the rest of the profile is untouched");
+});
+
+test("the backbone account can't log people in or act as an app", async () => {
+  const res = await fetch(`${ISSUER}/protocol/openid-connect/auth?client_id=society4-backbone&redirect_uri=${encodeURIComponent(CALLBACK)}&response_type=code&scope=openid`, { redirect: "manual" });
+  assert.notEqual(res.status, 302, "no login page for the backbone account");
 });
 
 test("someone without that passkey can't log in as that person", async () => {

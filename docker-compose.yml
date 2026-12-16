@@ -28,6 +28,10 @@ services:
       S4_CIRCLES: ${S4_CIRCLES:-}
       S4_CONTRIBUTION_LOG: ${S4_CONTRIBUTION_LOG:-}
       S4_PASSKEY_FACTORY: ${S4_PASSKEY_FACTORY:-}
+      # Only on the backbone's own server: messages from the Society4 login (see login/README.md).
+      S4_LOGIN_EVENTS_SECRET: ${S4_LOGIN_EVENTS_SECRET:-}
+      S4_LOGIN_URL: ${S4_LOGIN_URL:-}
+      S4_LOGIN_CLIENT_SECRET: ${S4_LOGIN_CLIENT_SECRET:-}
     ports:
       - "3000:3000"
     depends_on:

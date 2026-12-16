@@ -59,6 +59,28 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 
 CREATE INDEX IF NOT EXISTS entries_unbatched ON entries (created_at) WHERE batch_id IS NULL;
+
+-- People known from the Society4 login. Only ids and public keys: no names, no email.
+CREATE TABLE IF NOT EXISTS people (
+  person_id     TEXT PRIMARY KEY,
+  wallet        TEXT,
+  login_synced  BOOLEAN NOT NULL DEFAULT false,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS passkeys (
+  credential_id TEXT PRIMARY KEY,
+  person_id     TEXT NOT NULL REFERENCES people(person_id) ON DELETE CASCADE,
+  qx            TEXT NOT NULL,
+  qy            TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Login messages already handled, so a repeated message does nothing.
+CREATE TABLE IF NOT EXISTS login_events (
+  id            TEXT PRIMARY KEY,
+  received_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 export async function migrate(db: Db): Promise<void> {

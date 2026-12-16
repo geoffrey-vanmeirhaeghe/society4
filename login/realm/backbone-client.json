@@ -1,0 +1,13 @@
+{
+  "clientId": "society4-backbone",
+  "name": "Society4 backbone",
+  "description": "The backbone's own server account. It writes a person's on-chain identity (society4Identity) after making their wallet. Its secret comes from SOCIETY4_BACKBONE_CLIENT_SECRET when the configuration is applied.",
+  "protocol": "openid-connect",
+  "enabled": true,
+  "publicClient": false,
+  "serviceAccountsEnabled": true,
+  "standardFlowEnabled": false,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "fullScopeAllowed": false
+}
