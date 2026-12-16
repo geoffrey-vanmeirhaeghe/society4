@@ -1,6 +1,7 @@
 # Publishes the shared packages and the starter to npm (free for open source).
 # Run it by pushing a tag like v0.1.0 after bumping the versions in packages/*/package.json.
-# Needs the repository secret NPM_TOKEN (an npm automation token with access to the @society4 scope).
+# No token: npm trusted publishing. Each package on npmjs.com trusts this repository's publish.yml,
+# and GitHub proves to npm that the run comes from it (OpenID Connect). Needs npm 11.5.1 or newer.
 name: publish
 
 on:
@@ -21,6 +22,8 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      - name: npm with trusted publishing
+        run: npm install -g npm@11
       - name: Test before publishing
         run: |
           (cd packages/theme && npm test)
@@ -28,8 +31,6 @@ jobs:
           (cd packages/dev-login && npm ci && npm test)
           (cd packages/create-society4-app && npm test)
       - name: Publish (skips versions that are already on npm)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for p in theme i18n dev-login create-society4-app; do
             cd packages/$p

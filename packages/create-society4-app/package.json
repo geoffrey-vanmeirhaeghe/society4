@@ -1,11 +1,11 @@
 {
   "name": "create-society4-app",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Start a new Society4 app from a template: npx create-society4-app my-app",
   "license": "EUPL-1.2",
   "type": "module",
   "bin": {
-    "create-society4-app": "./index.js"
+    "create-society4-app": "index.js"
   },
   "files": [
     "index.js",
