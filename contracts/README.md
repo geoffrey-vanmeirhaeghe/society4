@@ -30,6 +30,20 @@ Each person's key is a small on-chain account controlled by a passkey (fingerpri
 
 Signatures are checked with OpenZeppelin's `WebAuthn` library.
 
+## Circles (`src/Circles.sol`)
+
+Small groups that help each other. A person can be in many circles.
+
+- A Society4 member starts a circle with an agreement. The text lives off-chain; only its fingerprint is stored.
+- Circle members invite people; the invited person accepts, which means agreeing to the current agreement.
+- Changing the agreement is a poll that needs two thirds of its voters. The voters are the members when the poll opens; people who join later don't vote on it and don't change the threshold. One poll at a time.
+- A voter who leaves: their vote counts until they leave. Once everyone still in the circle has voted, the seats of those who left go to the winning side. On a tie they go to neither side and the poll restarts with the current members.
+- A poll ends early as soon as the outcome is certain.
+- Up to 50 members per circle.
+- Everyone who was in a circle at the same time shares history, also after leaving. `Identity` uses this to decide who may confirm a recovery.
+
+The contribution log is not on-chain per entry: app servers will batch entries and anchor one fingerprint per time window (next piece).
+
 ## Run the tests
 
 Install [Foundry](https://book.getfoundry.sh/), then:
