@@ -34,7 +34,6 @@
     "REGISTER",
     "UPDATE_CREDENTIAL",
     "DELETE_ACCOUNT",
-    "LOGIN",
     "LOGIN_ERROR"
   ],
   "eventsExpiration": 2592000,
