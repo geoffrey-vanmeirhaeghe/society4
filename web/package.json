@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Society4 app screens (mobile web)",
-  "license": "AGPL-3.0-only",
+  "license": "EUPL-1.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
