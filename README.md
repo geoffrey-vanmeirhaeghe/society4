@@ -19,4 +19,11 @@ There is no token and no currency. The backbone keeps a confirmed record of who 
 
 ## License
 
-AGPL-3.0. If you run a changed version of Society4 on a server, you share your changes back with the community.
+[EUPL-1.2](LICENSE), the European Union Public Licence. If you share a changed version of Society4, including running it as a service for others, you share your changes under the same licence.
+
+## Taking part
+
+- [Charter](docs/charter/CHARTER.nl.md) (NL · [FR](docs/charter/CHARTER.fr.md) · [DE](docs/charter/CHARTER.de.md) · [EN](docs/charter/CHARTER.en.md)): who decides what, seats, elections and languages.
+- [Code of conduct](docs/code-of-conduct/CODE_OF_CONDUCT.nl.md) (NL · [FR](docs/code-of-conduct/CODE_OF_CONDUCT.fr.md) · [DE](docs/code-of-conduct/CODE_OF_CONDUCT.de.md) · [EN](docs/code-of-conduct/CODE_OF_CONDUCT.en.md)).
+- [Contributing](CONTRIBUTING.md): how to help, and the DCO sign-off.
+- [RFCs](rfcs/README.md): how to propose changes to the foundations, and the [decision log](decisions/README.md).
