@@ -1,0 +1,8 @@
+{
+  "name": "Society4 web app",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "postCreateCommand": "npm install && cp -n .env.example .env.local",
+  "postStartCommand": "nohup npx society4-dev-login > /tmp/dev-login.log 2>&1 &",
+  "forwardPorts": [3000, 4000],
+  "containerEnv": {  }
+}

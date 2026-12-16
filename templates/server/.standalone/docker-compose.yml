@@ -1,0 +1,25 @@
+# Local try-out: this server plus the stand-in Society4 login.
+# Run: docker compose up --build
+services:
+  dev-login:
+    image: node:22-alpine
+    command: npx -y @society4/dev-login
+    environment:
+      DEV_LOGIN_ISSUER: http://dev-login:4000
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/.well-known/openid-configuration"]
+      interval: 3s
+      retries: 40
+
+  app:
+    build: .
+    environment:
+      SOCIETY4_ISSUER: http://dev-login:4000
+      SOCIETY4_AUDIENCE: my-app
+    ports:
+      - "3000:3000"
+    depends_on:
+      dev-login:
+        condition: service_healthy

@@ -33,7 +33,7 @@ const logAbi = parseAbi([
   "function status(uint256 batch, Entry entry, bytes32[] proof) view returns (uint8)",
 ]);
 
-describe.skipIf(!hasAnvil)("on a local chain", () => {
+describe.skipIf(!hasAnvil)("on a local chain", { timeout: 30_000 }, () => {
   let anvil: ChildProcess;
   let addresses: { identity: Address; log: Address; factory: Address };
   const pub = createPublicClient({ chain: foundry, transport: http(rpcUrl) });

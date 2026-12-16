@@ -1,0 +1,39 @@
+# Publishes the shared packages and the starter to npm (free for open source).
+# Run it by pushing a tag like v0.1.0 after bumping the versions in packages/*/package.json.
+# Needs the repository secret NPM_TOKEN (an npm automation token with access to the @society4 scope).
+name: publish
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # npm provenance: proves each package was built from this repository
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Test before publishing
+        run: |
+          (cd packages/theme && npm test)
+          (cd packages/i18n && npm test)
+          (cd packages/dev-login && npm ci && npm test)
+          (cd packages/create-society4-app && npm test)
+      - name: Publish (skips versions that are already on npm)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for p in theme i18n dev-login create-society4-app; do
+            cd packages/$p
+            name=$(node -p 'require("./package.json").name'); version=$(node -p 'require("./package.json").version')
+            if npm view "$name@$version" version >/dev/null 2>&1; then echo "$name@$version already published"; else npm publish; fi
+            cd ../..
+          done

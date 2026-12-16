@@ -12,9 +12,21 @@
     "./tailwind-preset": "./dist/tailwind-preset.cjs",
     "./tokens.json": "./tokens.json"
   },
-  "files": ["dist", "tokens.json"],
+  "files": [
+    "dist",
+    "tokens.json"
+  ],
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/geoffrey-vanmeirhaeghe/society4.git",
+    "directory": "packages/theme"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

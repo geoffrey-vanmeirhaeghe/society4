@@ -1,11 +1,12 @@
 {
   "name": "@society4/dev-login",
   "version": "0.1.0",
-  "private": true,
   "description": "A stand-in for the Society4 login, for local development and tests only",
   "license": "EUPL-1.2",
   "type": "module",
-  "bin": { "society4-dev-login": "./server.js" },
+  "bin": {
+    "society4-dev-login": "./server.js"
+  },
   "main": "./login.js",
   "scripts": {
     "start": "node server.js",
@@ -13,5 +14,19 @@
   },
   "dependencies": {
     "jose": "^6.3.1"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/geoffrey-vanmeirhaeghe/society4.git",
+    "directory": "packages/dev-login"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "files": [
+    "login.js",
+    "server.js",
+    "README.md"
+  ]
 }

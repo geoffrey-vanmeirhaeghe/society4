@@ -1,0 +1,30 @@
+{
+  "name": "create-society4-app",
+  "version": "0.1.0",
+  "description": "Start a new Society4 app from a template: npx create-society4-app my-app",
+  "license": "EUPL-1.2",
+  "type": "module",
+  "bin": {
+    "create-society4-app": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "eject.js",
+    "tar.js"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/geoffrey-vanmeirhaeghe/society4.git",
+    "directory": "packages/create-society4-app"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
