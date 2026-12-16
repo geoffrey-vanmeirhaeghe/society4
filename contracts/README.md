@@ -42,7 +42,17 @@ Small groups that help each other. A person can be in many circles.
 - Up to 50 members per circle.
 - Everyone who was in a circle at the same time shares history, also after leaving. `Identity` uses this to decide who may confirm a recovery.
 
-The contribution log is not on-chain per entry: app servers will batch entries and anchor one fingerprint per time window (next piece).
+## Contribution log (`src/ContributionLog.sol`)
+
+A record of who helped whom, built to scale to millions of people.
+
+- An app team registers its app and the key its server uses.
+- The app server collects entries ("in this circle, Bob helped Carol", plus a fingerprint of the details) and puts one fingerprint (Merkle root) per time window on-chain. Windows can't overlap or be in the future.
+- Any entry can be proven against its batch fingerprint.
+- The person who was helped has 7 days to object. Silence counts as yes.
+- An objection needs a reason (its text stays off-chain). It puts only that entry on hold.
+- When a helper collects as many objections in a circle as the app team's threshold (default 3), apps are told to start a circle conversation. No automatic punishment.
+- The objector can withdraw an objection; the entry then counts as confirmed.
 
 ## Run the tests
 
