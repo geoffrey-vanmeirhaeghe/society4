@@ -27,5 +27,7 @@ Contracts on the Chiado testnet are for testing only (see issue #13); please sti
 ## Automatic checks
 
 - Dependabot watches every package folder for vulnerable dependencies and proposes updates.
-- Every pull request, and a weekly run, checks runtime dependencies with `npm audit` and fails on
+- Every pull request runs GitHub's dependency review, which blocks new dependencies with known
+  high-severity vulnerabilities.
+- Every pull request, and a weekly run, also checks runtime dependencies with `npm audit` and fails on
   known high-severity vulnerabilities.
