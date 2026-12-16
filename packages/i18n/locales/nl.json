@@ -1,0 +1,15 @@
+{
+  "language.name": "Nederlands",
+  "app.skipToContent": "Ga naar de inhoud",
+  "app.loading": "Even geduld…",
+  "app.language": "Taal",
+  "app.theme": "Weergave",
+  "auth.login": "Aanmelden met Society4",
+  "auth.logout": "Afmelden",
+  "auth.loggedInAs": "Aangemeld als {name}",
+  "error.unauthorized": "Meld je aan met je Society4-account om verder te gaan.",
+  "error.forbidden": "Je hebt geen toegang tot deze pagina.",
+  "error.notFound": "Deze pagina bestaat niet.",
+  "error.server": "Er ging iets mis. Probeer het later opnieuw.",
+  "hello.greeting": "Dag {name}, welkom bij Society4."
+}

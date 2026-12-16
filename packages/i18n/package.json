@@ -1,0 +1,15 @@
+{
+  "name": "@society4/i18n",
+  "version": "0.1.0",
+  "description": "Shared Society4 texts in Dutch, French, German and English",
+  "license": "EUPL-1.2",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./locales/*.json": "./locales/*.json"
+  },
+  "files": ["index.js", "index.d.ts", "locales"],
+  "scripts": {
+    "test": "node --test"
+  }
+}

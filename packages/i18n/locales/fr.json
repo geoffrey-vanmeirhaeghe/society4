@@ -1,0 +1,15 @@
+{
+  "language.name": "Français",
+  "app.skipToContent": "Aller au contenu",
+  "app.loading": "Un instant…",
+  "app.language": "Langue",
+  "app.theme": "Affichage",
+  "auth.login": "Se connecter avec Society4",
+  "auth.logout": "Se déconnecter",
+  "auth.loggedInAs": "Connecté·e en tant que {name}",
+  "error.unauthorized": "Connecte-toi avec ton compte Society4 pour continuer.",
+  "error.forbidden": "Tu n'as pas accès à cette page.",
+  "error.notFound": "Cette page n'existe pas.",
+  "error.server": "Un problème est survenu. Réessaie plus tard.",
+  "hello.greeting": "Bonjour {name}, bienvenue sur Society4."
+}

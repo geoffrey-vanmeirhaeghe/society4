@@ -10,3 +10,5 @@ node_modules/
 server/dist/
 web/dist/
 web/*.tsbuildinfo
+templates/*/dist/
+!.env.example

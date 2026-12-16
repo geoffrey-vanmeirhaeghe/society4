@@ -1,0 +1,15 @@
+{
+  "language.name": "English",
+  "app.skipToContent": "Skip to content",
+  "app.loading": "One moment…",
+  "app.language": "Language",
+  "app.theme": "Appearance",
+  "auth.login": "Log in with Society4",
+  "auth.logout": "Log out",
+  "auth.loggedInAs": "Logged in as {name}",
+  "error.unauthorized": "Log in with your Society4 account to continue.",
+  "error.forbidden": "You don't have access to this page.",
+  "error.notFound": "This page doesn't exist.",
+  "error.server": "Something went wrong. Please try again later.",
+  "hello.greeting": "Hi {name}, welcome to Society4."
+}

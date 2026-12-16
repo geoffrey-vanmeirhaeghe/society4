@@ -1,0 +1,57 @@
+name: templates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Theme (WCAG contrast, generated files up to date)
+        run: npm test
+        working-directory: packages/theme
+      - name: Languages (all four complete)
+        run: npm test
+        working-directory: packages/i18n
+      - name: Dev login
+        run: npm ci && npm test
+        working-directory: packages/dev-login
+
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: templates/server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: templates/server/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  server-docker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: templates/server
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start with the dev login and log in end to end
+        run: |
+          docker compose up -d --build --wait
+          TOKEN=$(curl -sf "localhost:4000/dev/token?person=dev-ann&audience=my-app" | jq -r .access_token)
+          for i in $(seq 1 30); do curl -sf localhost:3000/health && break; sleep 2; done
+          curl -sf localhost:3000/me -H "authorization: Bearer $TOKEN" | tee /dev/stderr | jq -e '.person.id == "dev-ann"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/me)" = 401
+      - if: failure()
+        run: docker compose logs
