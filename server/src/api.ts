@@ -3,12 +3,16 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { isAddress, isHex, type Address, type Hex } from "viem";
 import type { ChainClient, WebAuthnAuth } from "./chain.js";
+import type { Db } from "./db.js";
+import { parseEvent, recordEvent, verifySignature } from "./login-events.js";
 
 export interface ApiDeps {
   chain?: Pick<ChainClient, "createWallet" | "challengeFor" | "relay">;
   /** Contracts this server will pay to call. Anything else is refused. */
   allowedTargets: Address[];
   logger?: boolean;
+  /** Messages from the Society4 login. Only for the backbone's own server; leave out in app servers. */
+  loginEvents?: { db: Db; secret: string; onRecorded?: () => void };
 }
 
 const hex32 = (v: unknown): v is Hex => isHex(v) && v.length === 66;
@@ -18,6 +22,32 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   const allowed = new Set(deps.allowedTargets.map((a) => a.toLowerCase()));
 
   app.get("/health", async () => ({ ok: true }));
+
+  if (deps.loginEvents) {
+    const { db, secret, onRecorded } = deps.loginEvents;
+    // The signature covers the exact bytes, so read the body as text.
+    app.register(async (events) => {
+      events.addContentTypeParser("application/json", { parseAs: "string", bodyLimit: 16 * 1024 }, (_req, body, done) =>
+        done(null, body),
+      );
+      events.post("/login-events", async (req, reply) => {
+        const body = req.body as string;
+        if (!verifySignature(secret, req.headers["society4-signature"] as string | undefined, body)) {
+          return reply.code(401).send({ error: "bad signature" });
+        }
+        let json: unknown;
+        try {
+          json = JSON.parse(body);
+        } catch {
+          return reply.code(400).send({ error: "not JSON" });
+        }
+        const event = parseEvent(json);
+        if (!event) return reply.code(400).send({ error: "unknown event" });
+        if (await recordEvent(db, event)) onRecorded?.();
+        return reply.code(204).send();
+      });
+    });
+  }
 
   app.register(async (chainRoutes) => {
     chainRoutes.addHook("onRequest", async (_req, reply) => {

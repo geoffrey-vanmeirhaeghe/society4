@@ -166,7 +166,36 @@ export async function apply(env = process.env, log = console.log) {
     scopeIds[s.name] = found.id;
   }
 
-  // 5. Apps.
+  // 5. The backbone's own account, allowed to manage people (to write their on-chain identity).
+  const backboneSecret = env.SOCIETY4_BACKBONE_CLIENT_SECRET;
+  if (backboneSecret) {
+    if (backboneSecret.length < 32) throw new Error("SOCIETY4_BACKBONE_CLIENT_SECRET must be at least 32 characters");
+    const rep = { ...readJson("realm/backbone-client.json"), secret: backboneSecret };
+    const [existing] = await admin.call("GET", `${r}/clients?clientId=${rep.clientId}`);
+    if (existing) await admin.call("PUT", `${r}/clients/${existing.id}`, { ...existing, ...rep });
+    else await admin.call("POST", `${r}/clients`, rep);
+    const [backbone] = await admin.call("GET", `${r}/clients?clientId=${rep.clientId}`);
+    const account = await admin.call("GET", `${r}/clients/${backbone.id}/service-account-user`);
+    // New users must make a passkey first; a server account can't, and its tokens would be refused.
+    if (account.requiredActions?.length) await admin.call("PUT", `${r}/users/${account.id}`, { ...account, requiredActions: [] });
+    const [realmMgmt] = await admin.call("GET", `${r}/clients?clientId=realm-management`);
+    const roles = await admin.call("GET", `${r}/clients/${realmMgmt.id}/roles`);
+    const wanted = roles.filter((x) => ["manage-users", "view-users"].includes(x.name));
+    await admin.call("POST", `${r}/users/${account.id}/role-mappings/clients/${realmMgmt.id}`, wanted);
+    // Since Keycloak 26.8.2 the admin API only accepts tokens that carry the kc-admin-api scope.
+    const adminScope = (await admin.call("GET", `${r}/client-scopes`)).find((x) => x.name === "kc-admin-api");
+    if (adminScope) {
+      const has = await admin.call("GET", `${r}/clients/${backbone.id}/default-client-scopes`);
+      if (!has.some((d) => d.id === adminScope.id)) await admin.call("PUT", `${r}/clients/${backbone.id}/default-client-scopes/${adminScope.id}`);
+    }
+    // Full scope is off, so the token only carries roles mapped here: exactly these two.
+    await admin.call("POST", `${r}/clients/${backbone.id}/scope-mappings/clients/${realmMgmt.id}`, wanted);
+    log(`${existing ? "updated" : "added"} backbone account ${rep.clientId}`);
+  } else {
+    log("SOCIETY4_BACKBONE_CLIENT_SECRET not set: backbone account skipped");
+  }
+
+  // 6. Apps.
   for (const { file, client } of clients) {
     const rep = clientRepresentation(client);
     const [existing] = await admin.call("GET", `${r}/clients?clientId=${encodeURIComponent(rep.clientId)}`);

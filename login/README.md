@@ -54,6 +54,23 @@ The header `Society4-Signature: t=<unix seconds>,v1=<hex>` carries `HMAC-SHA256(
 Refuse messages with a wrong signature or a `t` more than 5 minutes off. The login retries 5 times with
 growing pauses if the backbone is down.
 
+### The backbone's own account
+
+`apply.mjs` also creates `society4-backbone` when `SOCIETY4_BACKBONE_CLIENT_SECRET` (32+ characters) is
+set. It is a server-only account: it can't log anyone in, and it may only look up and update people. The
+backbone uses it to write a person's wallet address into their profile (`society4Identity`), which every
+app then receives in its tokens as `society4_identity`.
+
+The backbone server (`server/`) receives the messages when started with:
+
+| Setting | Value |
+| --- | --- |
+| `S4_LOGIN_EVENTS_SECRET` | the same secret as `SOCIETY4_EVENTS_SECRET` here |
+| `S4_LOGIN_URL` | the login's address, e.g. `https://login.society4.be` |
+| `S4_LOGIN_CLIENT_SECRET` | the same secret as `SOCIETY4_BACKBONE_CLIENT_SECRET` |
+
+and the login sends them to `https://<backbone server>/login-events`.
+
 ## Tests
 
 - `extension/`: `mvn package` (reading passkey keys, signing, retries).
@@ -74,6 +91,8 @@ KEYCLOAK_ADMIN_USER=admin KEYCLOAK_ADMIN_PASSWORD=admin node ../apply.mjs && npm
 
 - **Production setup** (https, a real hostname, backups): comes with the infrastructure layer.
 - **Email** (verifying addresses, important messages): comes with notifications.
+- **A second passkey** is remembered, but only becomes a key of the wallet once the person approves
+  it with a passkey the wallet already trusts (an app screen for this comes later).
 - **Lost all passkeys?** For now people add a second passkey (another phone, or a synced passkey) in
   their account page. Backbone recovery (backup key, eID, four people who know you) will plug in here.
 - **itsme / eID** as extra identity checks, brokered through this login.

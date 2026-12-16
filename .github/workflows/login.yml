@@ -4,9 +4,9 @@ name: login
 on:
   push:
     branches: [main]
-    paths: ["login/**", ".github/workflows/login.yml"]
+    paths: ["login/**", "server/src/login-events.ts", ".github/workflows/login.yml"]
   pull_request:
-    paths: ["login/**", ".github/workflows/login.yml"]
+    paths: ["login/**", "server/src/login-events.ts", ".github/workflows/login.yml"]
 
 permissions:
   contents: read
@@ -31,6 +31,7 @@ jobs:
     env:
       SOCIETY4_EVENTS_URL: http://host.docker.internal:4999/events
       SOCIETY4_EVENTS_SECRET: ci-only-secret-ci-only-secret-12345678
+      SOCIETY4_BACKBONE_CLIENT_SECRET: ci-only-backbone-secret-ci-only-12345
       KEYCLOAK_ADMIN_USER: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
     steps:
