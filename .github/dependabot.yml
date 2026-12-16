@@ -1,3 +1,6 @@
+# Keep review load small: at most one grouped pull request per ecosystem per week.
+# Security fixes are not grouped: Dependabot opens them right away, one per problem.
+# Major upgrades are left out on purpose; they're done by hand, with tests, when needed.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -10,17 +13,44 @@ updates:
       - /templates/native
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+      day: monday
+    open-pull-requests-limit: 3
     groups:
-      minor-and-patch:
+      npm:
+        applies-to: version-updates
+        patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Node 22 is the target runtime.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # The native template follows one Expo SDK; these move together in an SDK upgrade, not one by one.
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-test-renderer"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "jest-expo"
+      - dependency-name: "babel-preset-expo"
+      - dependency-name: "nativewind"
+      - dependency-name: "tailwindcss"
     commit-message:
       prefix: deps
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
-  - package-ecosystem: gitsubmodule
-    directory: /
-    schedule:
-      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+# Contract libraries (OpenZeppelin, forge-std) are git submodules pinned to release tags on purpose,
+# and are upgraded by hand after reading their changelogs, so Dependabot doesn't track them.
