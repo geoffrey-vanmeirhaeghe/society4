@@ -106,44 +106,117 @@ contract CirclesTest is Test {
         assertEq(circles.membersOf(k).length, 1);
     }
 
-    // ------------------------------------------------------------ agreement
+    // ------------------------------------------------------------ agreement polls
 
     function test_agreementChangeNeedsTwoThirds() public {
-        uint256 k = _daycare();
-        _add(k, bob);
-        _add(k, carol);
-
+        uint256 k = _circleOf3();
         vm.prank(alice);
-        circles.proposeAgreement(k, NEW_RULES); // 1 of 3
+        circles.proposeAgreement(k, NEW_RULES); // 1 of 3 yes
         assertEq(circles.circleInfo(k).agreement, DAYCARE_RULES);
 
         vm.prank(bob);
-        circles.approveAgreement(k); // 2 of 3
+        circles.vote(k, true); // 2 of 3 yes
         assertEq(circles.circleInfo(k).agreement, NEW_RULES);
     }
 
-    function test_cannotApproveTwice() public {
-        uint256 k = _daycare();
-        _add(k, bob);
-        _add(k, carol);
-        vm.startPrank(alice);
+    function test_pollFailsWhenTwoThirdsIsOutOfReach() public {
+        uint256 k = _circleOf3();
+        vm.prank(alice);
         circles.proposeAgreement(k, NEW_RULES);
-        vm.expectRevert(Circles.AlreadyApproved.selector);
-        circles.approveAgreement(k);
+        vm.prank(bob);
+        circles.vote(k, false);
+        vm.prank(carol);
+        circles.vote(k, false);
+        assertEq(circles.circleInfo(k).agreement, DAYCARE_RULES);
+        assertEq(circles.openPoll(k).agreement, bytes32(0));
     }
 
-    function test_membershipChangeRestartsVote() public {
-        uint256 k = _daycare();
-        _add(k, bob);
-        _add(k, carol);
+    function test_cannotVoteTwice() public {
+        uint256 k = _circleOf3();
+        vm.startPrank(alice);
+        circles.proposeAgreement(k, NEW_RULES);
+        vm.expectRevert(Circles.AlreadyVoted.selector);
+        circles.vote(k, true);
+    }
+
+    function test_onePollAtATime() public {
+        uint256 k = _circleOf3();
+        vm.prank(alice);
+        circles.proposeAgreement(k, NEW_RULES);
+        vm.prank(bob);
+        vm.expectRevert(Circles.PollAlreadyOpen.selector);
+        circles.proposeAgreement(k, keccak256("other"));
+    }
+
+    function test_newcomersDontVoteOnOpenPoll() public {
+        uint256 k = _circleOf3();
         vm.prank(alice);
         circles.proposeAgreement(k, NEW_RULES);
 
-        _add(k, dave); // the group changed, so the vote starts over
+        _add(k, dave); // joins while the poll is open
+        vm.prank(dave);
+        vm.expectRevert(Circles.NotAVoter.selector);
+        circles.vote(k, true);
 
+        // The threshold is still two thirds of the original three.
         vm.prank(bob);
-        vm.expectRevert(Circles.NoProposal.selector);
-        circles.approveAgreement(k);
+        circles.vote(k, true);
+        assertEq(circles.circleInfo(k).agreement, NEW_RULES);
+    }
+
+    function test_leaverSeatGoesToWinningSideAfterAllVotes() public {
+        // 4 voters. Alice yes, Bob yes, Carol leaves, Dave no: yes wins 2-1, Carol's seat goes to yes: 3 of 4.
+        uint256 k = _circleOf3();
+        _add(k, dave);
+        vm.prank(alice);
+        circles.proposeAgreement(k, NEW_RULES);
+        vm.prank(bob);
+        circles.vote(k, true);
+
+        vm.prank(carol);
+        circles.leave(k);
+        assertEq(circles.circleInfo(k).agreement, DAYCARE_RULES, "not decided until all votes are in");
+
+        vm.prank(dave);
+        circles.vote(k, false);
+        assertEq(circles.circleInfo(k).agreement, NEW_RULES);
+    }
+
+    function test_leaverVoteCountsOnlyUntilTheyLeave() public {
+        // 3 voters. Bob votes no, then leaves, so his no stops counting.
+        // Remaining: Alice yes, Carol no: a tie, so Bob's seat counts for neither and the poll restarts.
+        uint256 k = _circleOf3();
+        vm.prank(alice);
+        circles.proposeAgreement(k, NEW_RULES);
+        vm.prank(bob);
+        circles.vote(k, false);
+        vm.prank(bob);
+        circles.leave(k);
+        vm.prank(carol);
+        circles.vote(k, false);
+        assertEq(circles.pollCount(k), 2);
+        assertEq(circles.openPoll(k).agreement, NEW_RULES);
+        assertEq(circles.openPoll(k).voters, 2);
+        assertTrue(circles.canVote(k, a));
+        assertFalse(circles.canVote(k, b));
+    }
+
+    function test_pollEndsAsSoonAsTwoThirdsIsOutOfReach() public {
+        // 5 voters, one leaves. Two no votes already make two thirds impossible, whoever wins the seat.
+        uint256 k = _circleOf3();
+        _add(k, dave);
+        _add(k, erin);
+        vm.prank(alice);
+        circles.proposeAgreement(k, NEW_RULES);
+        vm.prank(erin);
+        circles.leave(k);
+        vm.prank(carol);
+        circles.vote(k, false);
+        vm.prank(dave);
+        circles.vote(k, false);
+        assertEq(circles.openPoll(k).agreement, bytes32(0));
+        assertEq(circles.pollCount(k), 1);
+        assertEq(circles.circleInfo(k).agreement, DAYCARE_RULES);
     }
 
     // ------------------------------------------------------------ history for recovery
@@ -208,6 +281,12 @@ contract CirclesTest is Test {
     }
 
     // ------------------------------------------------------------ helpers
+
+    function _circleOf3() internal returns (uint256 k) {
+        k = _daycare();
+        _add(k, bob);
+        _add(k, carol);
+    }
 
     function _daycare() internal returns (uint256 k) {
         vm.prank(alice);

@@ -10,7 +10,10 @@ import {IHistory} from "./IHistory.sol";
 ///
 ///         - A circle has an agreement. Its text lives off-chain; only its fingerprint (hash) is here.
 ///         - Members invite people; the invited person accepts.
-///         - Changing the agreement needs two thirds of the members and only applies going forward.
+///         - Changing the agreement is a poll. Its voters are the members when the poll opens;
+///           it passes with two thirds of them. Newcomers don't vote on polls already open.
+///           A voter who leaves: their vote counts until they leave. Once everyone still in the circle
+///           has voted, their seat goes to the winning side; on a tie, to neither, and the poll restarts.
 ///         - Everyone who was ever in a circle together shares history. Identity uses that to decide
 ///           who may confirm a recovery.
 ///
@@ -26,9 +29,18 @@ contract Circles is IHistory {
         uint256 creator;
     }
 
-    struct Proposal {
-        bytes32 agreement;
-        uint32 approvals;
+    /// @dev Voter status in a poll.
+    uint8 private constant NOT_A_VOTER = 0;
+    uint8 private constant NOT_VOTED = 1;
+    uint8 private constant VOTED_YES = 2;
+    uint8 private constant VOTED_NO = 3;
+
+    struct Poll {
+        bytes32 agreement; // the proposed agreement; zero when no poll is open
+        uint32 voters; // members when the poll opened
+        uint32 yes;
+        uint32 no;
+        uint32 departed; // voters who left; their seats go to the winning side
     }
 
     Identity public immutable identity;
@@ -40,10 +52,9 @@ contract Circles is IHistory {
     mapping(uint256 => uint256[]) private _members; // circle => current members
     mapping(uint256 => mapping(uint256 => uint256)) private _slot; // circle => person => index + 1
 
-    /// @dev Bumped whenever the agreement changes or someone joins or leaves, so old approvals stop counting.
-    mapping(uint256 => uint256) public proposalRound;
-    mapping(uint256 => mapping(uint256 => Proposal)) private _proposals; // circle => round
-    mapping(uint256 => mapping(uint256 => mapping(uint256 => bool))) private _approvedProposal;
+    mapping(uint256 => uint256) public pollCount; // circle => number of polls opened
+    mapping(uint256 => mapping(uint256 => Poll)) private _polls; // circle => poll number
+    mapping(uint256 => mapping(uint256 => mapping(uint256 => uint8))) private _voter; // circle => poll => person
 
     mapping(uint256 => mapping(uint256 => bool)) private _shared; // person => person => were in a circle together
 
@@ -51,8 +62,10 @@ contract Circles is IHistory {
     event Invited(uint256 indexed circle, uint256 indexed person, uint256 indexed by);
     event Joined(uint256 indexed circle, uint256 indexed person);
     event Left(uint256 indexed circle, uint256 indexed person);
-    event AgreementProposed(uint256 indexed circle, uint256 indexed by, bytes32 agreement);
-    event AgreementApproved(uint256 indexed circle, uint256 indexed by, uint32 approvals);
+    event PollOpened(uint256 indexed circle, uint256 indexed poll, bytes32 agreement, uint32 voters);
+    event Voted(uint256 indexed circle, uint256 indexed poll, uint256 indexed person, bool yes);
+    event PollRejected(uint256 indexed circle, uint256 indexed poll);
+    event PollTied(uint256 indexed circle, uint256 indexed poll);
     event AgreementChanged(uint256 indexed circle, bytes32 agreement);
 
     error NotMember();
@@ -62,8 +75,10 @@ contract Circles is IHistory {
     error CircleFull();
     error UnknownCircle();
     error EmptyAgreement();
-    error NoProposal();
-    error AlreadyApproved();
+    error NoPoll();
+    error PollAlreadyOpen();
+    error NotAVoter();
+    error AlreadyVoted();
 
     constructor(Identity identity_) {
         identity = identity_;
@@ -111,28 +126,37 @@ contract Circles is IHistory {
         people.pop();
         delete _slot[circle][me];
         _circles[circle].memberCount -= 1;
-        proposalRound[circle] += 1;
         emit Left(circle, me);
+
+        uint256 n = pollCount[circle];
+        Poll storage p = _polls[circle][n];
+        uint8 status = _voter[circle][n][me];
+        if (p.agreement != 0 && status != NOT_A_VOTER) {
+            if (status == VOTED_YES) p.yes -= 1;
+            else if (status == VOTED_NO) p.no -= 1;
+            p.departed += 1;
+            _voter[circle][n][me] = NOT_A_VOTER;
+            _settle(circle, n);
+        }
     }
 
     // ---------------------------------------------------------------- agreement
 
-    /// @notice Propose a new agreement. It replaces any open proposal and counts as your approval.
+    /// @notice Open a poll to change the agreement. Your own vote counts as yes.
     function proposeAgreement(uint256 circle, bytes32 agreement) external {
         uint256 me = _inCircle(circle);
         if (agreement == 0) revert EmptyAgreement();
-        uint256 round = ++proposalRound[circle];
-        _proposals[circle][round].agreement = agreement;
-        emit AgreementProposed(circle, me, agreement);
-        _approve(circle, round, me);
+        if (_polls[circle][pollCount[circle]].agreement != 0) revert PollAlreadyOpen();
+        uint256 n = _openPoll(circle, agreement);
+        _vote(circle, n, me, true);
     }
 
-    /// @notice Approve the open proposal. Two thirds of the members make it the new agreement.
-    function approveAgreement(uint256 circle) external {
+    /// @notice Vote on the open poll. Only members who were in the circle when it opened can vote.
+    function vote(uint256 circle, bool yes) external {
         uint256 me = _inCircle(circle);
-        uint256 round = proposalRound[circle];
-        if (_proposals[circle][round].agreement == 0) revert NoProposal();
-        _approve(circle, round, me);
+        uint256 n = pollCount[circle];
+        if (_polls[circle][n].agreement == 0) revert NoPoll();
+        _vote(circle, n, me, yes);
     }
 
     // ---------------------------------------------------------------- views
@@ -145,8 +169,15 @@ contract Circles is IHistory {
         return _members[circle];
     }
 
-    function openProposal(uint256 circle) external view returns (Proposal memory) {
-        return _proposals[circle][proposalRound[circle]];
+    /// @notice The open poll, if any (agreement is zero when none is open).
+    function openPoll(uint256 circle) external view returns (Poll memory) {
+        return _polls[circle][pollCount[circle]];
+    }
+
+    /// @notice Whether a person may still vote on the open poll.
+    function canVote(uint256 circle, uint256 person) external view returns (bool) {
+        uint256 n = pollCount[circle];
+        return _polls[circle][n].agreement != 0 && _voter[circle][n][person] == NOT_VOTED;
     }
 
     /// @notice People who were ever in the same circle share history (used for recovery).
@@ -169,22 +200,62 @@ contract Circles is IHistory {
         _slot[circle][person] = people.length;
         isCircleMember[circle][person] = true;
         c.memberCount += 1;
-        proposalRound[circle] += 1;
         emit Joined(circle, person);
     }
 
-    function _approve(uint256 circle, uint256 round, uint256 me) private {
-        if (_approvedProposal[circle][round][me]) revert AlreadyApproved();
-        _approvedProposal[circle][round][me] = true;
-        Proposal storage p = _proposals[circle][round];
-        p.approvals += 1;
-        emit AgreementApproved(circle, me, p.approvals);
+    function _openPoll(uint256 circle, bytes32 agreement) private returns (uint256 n) {
+        n = ++pollCount[circle];
+        uint256[] storage people = _members[circle];
+        for (uint256 i = 0; i < people.length; i++) {
+            _voter[circle][n][people[i]] = NOT_VOTED;
+        }
+        _polls[circle][n].agreement = agreement;
+        _polls[circle][n].voters = uint32(people.length);
+        emit PollOpened(circle, n, agreement, uint32(people.length));
+    }
 
-        Circle storage c = _circles[circle];
-        if (uint256(p.approvals) * 3 >= uint256(c.memberCount) * 2) {
-            c.agreement = p.agreement;
-            proposalRound[circle] += 1;
-            emit AgreementChanged(circle, p.agreement);
+    function _vote(uint256 circle, uint256 n, uint256 me, bool yes) private {
+        uint8 status = _voter[circle][n][me];
+        if (status == NOT_A_VOTER) revert NotAVoter();
+        if (status != NOT_VOTED) revert AlreadyVoted();
+        Poll storage p = _polls[circle][n];
+        if (yes) {
+            p.yes += 1;
+            _voter[circle][n][me] = VOTED_YES;
+        } else {
+            p.no += 1;
+            _voter[circle][n][me] = VOTED_NO;
+        }
+        emit Voted(circle, n, me, yes);
+        _settle(circle, n);
+    }
+
+    /// @dev Decides the poll once the outcome is certain. Seats of voters who left are only given
+    ///      out after everyone still in the circle has voted: they go to the winning side, and with
+    ///      a tie they go to neither side and the poll restarts.
+    function _settle(uint256 circle, uint256 n) private {
+        Poll storage p = _polls[circle][n];
+        uint256 yes = p.yes;
+        uint256 no = p.no;
+        uint256 voters = p.voters;
+        bool allIn = yes + no + p.departed == voters;
+        if (allIn && yes > no) yes += p.departed;
+
+        if (yes * 3 >= voters * 2) {
+            bytes32 agreement = p.agreement;
+            p.agreement = 0;
+            _circles[circle].agreement = agreement;
+            emit AgreementChanged(circle, agreement);
+        } else if (no * 3 > voters || (allIn && no > yes)) {
+            // Two thirds can no longer be reached.
+            p.agreement = 0;
+            emit PollRejected(circle, n);
+        } else if (allIn) {
+            // Everyone still in the circle has voted and the sides are tied: start over.
+            bytes32 agreement = p.agreement;
+            p.agreement = 0;
+            emit PollTied(circle, n);
+            if (_circles[circle].memberCount > 0) _openPoll(circle, agreement);
         }
     }
 
