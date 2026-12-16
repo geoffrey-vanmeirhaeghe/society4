@@ -19,6 +19,18 @@ You always create the new key on your new device yourself; approvers never hold 
 
 **Fraud:** every approval is recorded. If the core team (after a circle conversation) or a plugin (that proved the real person's identity) declares a recovery fraudulent, its approvers lose their membership and the hijacked key is frozen until the real person recovers.
 
+## Circles (`src/Circles.sol`)
+
+Small groups that help each other. A person can be in many circles.
+
+- A Society4 member starts a circle with an agreement. The text lives off-chain; only its fingerprint is stored.
+- Circle members invite people; the invited person accepts, which means agreeing to the current agreement.
+- Changing the agreement needs two thirds of the members. If someone joins or leaves, an open vote starts over.
+- Up to 50 members per circle.
+- Everyone who was in a circle at the same time shares history, also after leaving. `Identity` uses this to decide who may confirm a recovery.
+
+The contribution log is not on-chain per entry: app servers will batch entries and anchor one fingerprint per time window (next piece).
+
 ## Run the tests
 
 Install [Foundry](https://book.getfoundry.sh/), then:
