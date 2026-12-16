@@ -26,6 +26,6 @@ Contracts on the Chiado testnet are for testing only (see issue #13); please sti
 
 ## Automatic checks
 
-- Dependabot watches every package folder for vulnerable dependencies.
-- Every pull request runs a dependency review that blocks new dependencies with known high-severity
-  vulnerabilities or licenses that don't fit the EUPL.
+- Dependabot watches every package folder for vulnerable dependencies and proposes updates.
+- Every pull request, and a weekly run, checks runtime dependencies with `npm audit` and fails on
+  known high-severity vulnerabilities.

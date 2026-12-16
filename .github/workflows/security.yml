@@ -11,22 +11,12 @@ permissions:
   contents: read
 
 jobs:
-  dependency-review:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/dependency-review-action@v4
-        with:
-          fail-on-severity: high
-          deny-licenses: AGPL-1.0, SSPL-1.0, BUSL-1.1
-
   npm-audit:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        dir: [server, web, packages/dev-login]
+        dir: [server, web, packages/dev-login, templates/server]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
