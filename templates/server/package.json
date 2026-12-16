@@ -1,0 +1,28 @@
+{
+  "name": "@society4/template-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Society4 template: a barebones app server connected to the Society4 backbone",
+  "license": "EUPL-1.2",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --watch --experimental-strip-types src/main.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@society4/i18n": "file:../../packages/i18n",
+    "fastify": "^5.12.10",
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

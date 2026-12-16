@@ -1,0 +1,30 @@
+# Local try-out: the template server plus the stand-in Society4 login.
+# Run from this folder: docker compose up --build
+services:
+  dev-login:
+    image: node:22-alpine
+    working_dir: /login
+    volumes:
+      - ../../packages/dev-login:/login
+    command: sh -c "npm ci --omit=dev && node server.js"
+    environment:
+      DEV_LOGIN_ISSUER: http://dev-login:4000
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/.well-known/openid-configuration"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build:
+      context: ../..
+      dockerfile: templates/server/Dockerfile
+    environment:
+      SOCIETY4_ISSUER: http://dev-login:4000
+      SOCIETY4_AUDIENCE: my-app
+    ports:
+      - "3000:3000"
+    depends_on:
+      dev-login:
+        condition: service_healthy

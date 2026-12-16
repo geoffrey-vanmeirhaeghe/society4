@@ -1,0 +1,21 @@
+{
+  "name": "Society4 template: server",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}/templates/server",
+  "containerEnv": {
+    "SOCIETY4_ISSUER": "http://localhost:4000",
+    "SOCIETY4_AUDIENCE": "my-app"
+  },
+  "postCreateCommand": "npm ci --prefix ../../packages/dev-login && npm ci",
+  "postStartCommand": "nohup node ../../packages/dev-login/server.js > /tmp/dev-login.log 2>&1 &",
+  "forwardPorts": [3000, 4000],
+  "portsAttributes": {
+    "3000": { "label": "App server" },
+    "4000": { "label": "Society4 dev login" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint", "vitest.explorer"]
+    }
+  }
+}

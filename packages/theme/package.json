@@ -1,0 +1,19 @@
+{
+  "name": "@society4/theme",
+  "version": "0.1.0",
+  "description": "Society4 design tokens: one Tailwind theme for web and native",
+  "license": "EUPL-1.2",
+  "type": "module",
+  "exports": {
+    ".": "./dist/tokens.js",
+    "./variables.css": "./dist/variables.css",
+    "./tailwind.css": "./dist/tailwind.css",
+    "./tailwind-preset": "./dist/tailwind-preset.cjs",
+    "./tokens.json": "./tokens.json"
+  },
+  "files": ["dist", "tokens.json"],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test"
+  }
+}
