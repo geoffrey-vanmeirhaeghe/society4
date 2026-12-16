@@ -1,0 +1,30 @@
+# Contracts
+
+## Identity (`src/Identity.sol`)
+
+One record per person, with a stable id, so a lost key never means a lost history. No personal data on-chain, only ids, keys and timestamps.
+
+**Joining**
+- The core team adds the first members directly, then closes founding for good.
+- After that, two members vouch for you, or an approved identity plugin (e.g. eID) admits you.
+
+**Getting back in after losing your key**, in order of preference:
+1. **Your own backup:** a backup key (printed recovery card or second device). Works at once.
+2. **An identity plugin** (e.g. eID) confirms it's you. 14-day wait.
+3. **Last resort:** 4 members who share real history with you confirm it's you. 14-day wait.
+
+You always create the new key on your new device yourself; approvers never hold or choose it. During the wait, apps alert your old devices and circles, and your old key can cancel.
+
+**Real history** means one of you vouched for the other, or the history source (circles, later; see `src/IHistory.sol`) says you share a circle or confirmed contributions.
+
+**Fraud:** every approval is recorded. If the core team (after a circle conversation) or a plugin (that proved the real person's identity) declares a recovery fraudulent, its approvers lose their membership and the hijacked key is frozen until the real person recovers.
+
+## Run the tests
+
+Install [Foundry](https://book.getfoundry.sh/), then:
+
+```sh
+git submodule update --init --recursive
+cd contracts
+forge test
+```
