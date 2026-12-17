@@ -6,11 +6,17 @@
 # step and keep downloaded libraries in a build cache, instead of a separate
 # "go-offline" step: that step needs Maven to look up the plugin by its short
 # name, which failed on some machines ("No plugin found for prefix").
+# Downloads come from Google's mirror of Maven Central (see maven-settings.xml),
+# and are retried, because Maven Central answers busy networks with "429".
 FROM maven:3.9-eclipse-temurin-21 AS extension
 WORKDIR /src
-COPY extension/pom.xml .
+COPY extension/maven-settings.xml extension/pom.xml ./
 COPY extension/src ./src
-RUN --mount=type=cache,target=/root/.m2 mvn -B --no-transfer-progress package
+RUN --mount=type=cache,target=/root/.m2 mvn -B --no-transfer-progress \
+    -s maven-settings.xml \
+    -Daether.connector.http.retryHandler.count=6 \
+    -Daether.connector.http.retryHandler.interval=10000 \
+    package
 
 FROM keycloak/keycloak:26.8.3 AS build
 ENV KC_DB=postgres \
