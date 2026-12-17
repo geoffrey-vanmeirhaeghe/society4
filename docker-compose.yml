@@ -32,6 +32,10 @@ services:
       S4_LOGIN_EVENTS_SECRET: ${S4_LOGIN_EVENTS_SECRET:-}
       S4_LOGIN_URL: ${S4_LOGIN_URL:-}
       S4_LOGIN_CLIENT_SECRET: ${S4_LOGIN_CLIENT_SECRET:-}
+      # Shared event channel (backbone only): a JSON list of apps, and the Ed25519 signing key.
+      # Make a key once: node -e "console.log(require('crypto').generateKeyPairSync('ed25519').privateKey.export({format:'der',type:'pkcs8'}).toString('base64'))"
+      S4_EVENT_SUBSCRIBERS: ${S4_EVENT_SUBSCRIBERS:-}
+      S4_EVENTS_SIGNING_KEY: ${S4_EVENTS_SIGNING_KEY:-}
     ports:
       - "3000:3000"
     depends_on:

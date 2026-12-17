@@ -76,6 +76,26 @@ CREATE TABLE IF NOT EXISTS passkeys (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- The shared event channel: what happened, and who still has to hear about it.
+CREATE TABLE IF NOT EXISTS events (
+  id            BIGSERIAL PRIMARY KEY,
+  type          TEXT NOT NULL,
+  data          JSONB NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS deliveries (
+  event_id      BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  app           TEXT NOT NULL,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  next_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  delivered_at  TIMESTAMPTZ,
+  gave_up_at    TIMESTAMPTZ,
+  PRIMARY KEY (event_id, app)
+);
+
+CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries (next_at) WHERE delivered_at IS NULL AND gave_up_at IS NULL;
+
 -- Login messages already handled, so a repeated message does nothing.
 CREATE TABLE IF NOT EXISTS login_events (
   id            TEXT PRIMARY KEY,

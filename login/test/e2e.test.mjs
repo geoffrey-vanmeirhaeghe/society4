@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { createRemoteJWKSet, jwtVerify, decodeJwt } from "jose";
 // The backbone server's own code for writing the identity back into the login.
-import { keycloakAdmin } from "../../server/src/login-events.ts";
+import { keycloakAdmin } from "../../server/src/login-admin.ts";
 
 const LOGIN = process.env.LOGIN_URL ?? "http://localhost:8080";
 const ISSUER = `${LOGIN}/realms/society4`;

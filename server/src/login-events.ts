@@ -11,6 +11,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Address, Hex } from "viem";
 import type { Db } from "./db.js";
+import { insertEvent, type Subscriber } from "./events.js";
+import type { LoginAdmin } from "./login-admin.js";
+export { keycloakAdmin, type LoginAdmin } from "./login-admin.js";
 
 export const MAX_AGE_SECONDS = 300;
 
@@ -60,7 +63,7 @@ export function parseEvent(raw: unknown): LoginEvent | undefined {
  * Records one event. Returns false if it was already handled (the login may send a message twice).
  * Nothing slow happens here: wallets are made afterwards by `createPendingWallets`.
  */
-export async function recordEvent(db: Db, event: LoginEvent): Promise<boolean> {
+export async function recordEvent(db: Db, event: LoginEvent, subscribers: Subscriber[] = []): Promise<boolean> {
   return db.transaction(async (tx) => {
     const fresh = await tx.query("INSERT INTO login_events (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id", [event.id]);
     if (!fresh.rows.length) return false;
@@ -80,6 +83,8 @@ export async function recordEvent(db: Db, event: LoginEvent): Promise<boolean> {
       case "person.deleted":
         // Forget the person here. Their on-chain wallet stays (it holds no personal data).
         await tx.query("DELETE FROM people WHERE person_id = $1", [event.personId]);
+        // Tell every app, so they forget the person too.
+        await insertEvent(tx, subscribers, "person.deleted", { personId: event.personId });
         break;
     }
     return true;
@@ -88,11 +93,6 @@ export async function recordEvent(db: Db, event: LoginEvent): Promise<boolean> {
 
 export interface WalletMaker {
   createWallet(qx: Hex, qy: Hex): Promise<Address>;
-}
-
-export interface LoginAdmin {
-  /** Writes the person's on-chain identity into their login profile. */
-  setIdentity(personId: string, wallet: Address): Promise<void>;
 }
 
 /**
@@ -131,37 +131,4 @@ export async function createPendingWallets(db: Db, chain: WalletMaker, login?: L
     }
   }
   return made;
-}
-
-/** Talks to the login's admin API with the backbone's own service account (client credentials). */
-export function keycloakAdmin(opts: { url: string; realm: string; clientId: string; clientSecret: string }, fetchFn = fetch): LoginAdmin {
-  const base = opts.url.replace(/\/$/, "");
-  let token: { value: string; until: number } | undefined;
-  async function accessToken() {
-    if (token && token.until > Date.now() + 10_000) return token.value;
-    const res = await fetchFn(`${base}/realms/${opts.realm}/protocol/openid-connect/token`, {
-      method: "POST",
-      body: new URLSearchParams({ grant_type: "client_credentials", client_id: opts.clientId, client_secret: opts.clientSecret }),
-    });
-    if (!res.ok) throw new Error(`login refused the backbone's credentials (${res.status})`);
-    const json = (await res.json()) as { access_token: string; expires_in: number };
-    token = { value: json.access_token, until: Date.now() + json.expires_in * 1000 };
-    return token.value;
-  }
-  return {
-    async setIdentity(personId, wallet) {
-      const url = `${base}/admin/realms/${opts.realm}/users/${encodeURIComponent(personId)}`;
-      const headers = { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" };
-      const res = await fetchFn(url, { headers });
-      if (res.status === 404) return; // deleted in the meantime: nothing to update
-      if (!res.ok) throw new Error(`login user lookup failed (${res.status})`);
-      const user = (await res.json()) as { attributes?: Record<string, string[]> } & Record<string, unknown>;
-      const put = await fetchFn(url, {
-        method: "PUT",
-        headers,
-        body: JSON.stringify({ ...user, attributes: { ...(user.attributes ?? {}), society4Identity: [wallet] } }),
-      });
-      if (!put.ok) throw new Error(`login profile update failed (${put.status})`);
-    },
-  };
 }
