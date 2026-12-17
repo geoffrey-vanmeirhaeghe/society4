@@ -36,8 +36,9 @@ S4_EVENTS_SIGNING_KEY=${ed}
 S4_VAPID_PUBLIC_KEY=${vapidPublic}
 S4_VAPID_PRIVATE_KEY=${vapidPrivate}
 
-# Fill in after deploying the contracts (contracts/README.md). Chiado = test network.
-S4_RPC_URL=https://rpc.chiadochain.net
+# Fill in after deploying the contracts (contracts/README.md). Until then the backbone runs without the chain.
+# Chiado (test network): S4_RPC_URL=https://rpc.chiadochain.net
+S4_RPC_URL=
 S4_SERVER_KEY=
 S4_APP_ID=
 S4_IDENTITY=

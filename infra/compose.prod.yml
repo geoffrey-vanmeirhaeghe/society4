@@ -22,7 +22,7 @@ services:
       login:
         condition: service_healthy
       server:
-        condition: service_started
+        condition: service_healthy
 
   # One PostgreSQL, two databases: "society4" (backbone) and "keycloak" (login).
   db:
@@ -127,6 +127,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      retries: 30
 
 volumes:
   db-data:
