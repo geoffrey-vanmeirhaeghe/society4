@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // The real senders: Web Push (browsers), Expo (iOS and Android apps) and email (SMTP).
 import nodemailer from "nodemailer";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import type { LoginAdmin } from "./login-admin.js";
 import type { Device, PushResult, Senders } from "./notifications.js";
 
