@@ -6,6 +6,13 @@ solc_version = "0.8.28"
 evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
+# Writes the addresses of each deployment to deployments/<chain id>.json
+fs_permissions = [{ access = "read-write", path = "./deployments" }]
 
 [fmt]
 line_length = 120
+
+[rpc_endpoints]
+chiado = "${CHIADO_RPC_URL}"
+gnosis = "${GNOSIS_RPC_URL}"
+anvil = "http://127.0.0.1:8545"

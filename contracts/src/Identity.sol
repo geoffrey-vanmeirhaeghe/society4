@@ -58,6 +58,9 @@ contract Identity {
     /// @notice The core team: manages plugins, the history source, and fraud rulings.
     address public admin;
     bool public foundingOpen = true;
+    /// @notice Open only on a fresh deployment, while the core team copies people over from the
+    ///         test network. Closed for good afterwards (see contracts/MIGRATION.md).
+    bool public importOpen = true;
 
     /// @notice Approved identity plugins (e.g. eID). They can admit members and confirm recoveries.
     mapping(address => bool) public isPlugin;
@@ -89,6 +92,8 @@ contract Identity {
     event MemberJoined(uint256 indexed id, address plugin);
     event MembershipRevoked(uint256 indexed id, uint256 indexed recoveryId);
     event FoundingClosed();
+    event PersonImported(uint256 indexed id, address key);
+    event ImportClosed();
     event AdminChanged(address admin);
     event PluginSet(address indexed plugin, bool allowed);
     event HistorySet(address history);
@@ -109,6 +114,7 @@ contract Identity {
     error NotAdmin();
     error NotPlugin();
     error FoundingClosedAlready();
+    error ImportClosedAlready();
     error KeyInUse();
     error ZeroKey();
     error UnknownKey();
@@ -154,6 +160,39 @@ contract Identity {
     function closeFounding() external onlyAdmin {
         foundingOpen = false;
         emit FoundingClosed();
+    }
+
+    // ---------------------------------------------------------------- moving networks
+
+    /// @notice Copy a person from the old network, keeping their number. People must come in order (1, 2, 3...).
+    function importPerson(Person calldata p, address backupKey, bool isFrozen, bool isRevoked)
+        external
+        onlyAdmin
+        returns (uint256 id)
+    {
+        if (!importOpen) revert ImportClosedAlready();
+        id = _create(p.key);
+        _persons[id] = p;
+        if (backupKey != address(0)) {
+            backupKeyOf[id] = backupKey;
+            backupFor[backupKey] = id;
+        }
+        frozen[id] = isFrozen;
+        revoked[id] = isRevoked;
+        emit PersonImported(id, p.key);
+    }
+
+    /// @notice Copy a vouch from the old network (it counts as shared history for recovery).
+    function importVouch(uint256 vouchee, uint256 voucher) external onlyAdmin {
+        if (!importOpen) revert ImportClosedAlready();
+        hasVouched[vouchee][voucher] = true;
+        emit Vouched(vouchee, voucher);
+    }
+
+    /// @notice Close importing for good. Nobody, the core team included, can copy anything in afterwards.
+    function closeImport() external onlyAdmin {
+        importOpen = false;
+        emit ImportClosed();
     }
 
     function setAdmin(address newAdmin) external onlyAdmin {

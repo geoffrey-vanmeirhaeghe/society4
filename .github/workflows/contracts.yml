@@ -18,3 +18,12 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
       - run: forge fmt --check
       - run: forge test -vv
+      - name: Deploy twice on a local chain (the second run must change nothing)
+        run: |
+          anvil --silent &
+          sleep 2
+          export REQUEST_SERVER=0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+          KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+          forge script script/Deploy.s.sol --rpc-url anvil --broadcast --private-key $KEY
+          forge script script/Deploy.s.sol --rpc-url anvil --broadcast --private-key $KEY 2>&1 | tee second.log
+          grep -q "No transactions to broadcast" second.log
