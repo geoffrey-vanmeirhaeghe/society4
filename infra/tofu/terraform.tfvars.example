@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (not committed) and fill in.
+ssh_public_key = "ssh-ed25519 AAAA... you@laptop"
+# ssh_allowed_ips = ["203.0.113.7/32"]
+# The Belgian instance stays in the EU. A fork for another region sets its own list:
+# allowed_locations = ["ash", "hil"]
+# location          = "ash"

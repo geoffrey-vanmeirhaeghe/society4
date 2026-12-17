@@ -117,6 +117,9 @@ export async function apply(env = process.env, log = console.log) {
   const base = (env.KEYCLOAK_URL ?? "http://localhost:8080").replace(/\/$/, "");
   const production = env.SOCIETY4_LOGIN_ENV === "production";
   const realm = readJson("realm/realm.json");
+  // Passkeys belong to one domain. In production they are made for the parent domain (e.g. society4.be),
+  // so every Society4 app on a subdomain can use them. Empty = the login's own host (fine on localhost).
+  if (env.SOCIETY4_PASSKEY_RP_ID) realm.webAuthnPolicyPasswordlessRpId = env.SOCIETY4_PASSKEY_RP_ID;
   const r = `/${realm.realm}`;
 
   const clients = loadClients({ production });

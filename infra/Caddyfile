@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: EUPL-1.2
+# https for the backbone. Certificates come from Let's Encrypt automatically.
+{
+	email {$ACME_EMAIL}
+}
+
+login.{$DOMAIN} {
+	encode zstd gzip
+	# The admin console is not reachable from the internet. Use an SSH tunnel (see README.md).
+	@admin path /admin /admin/*
+	respond @admin 404
+	reverse_proxy login:8080
+}
+
+api.{$DOMAIN} {
+	encode zstd gzip
+	# Login messages come from inside the server only.
+	@internal path /login-events
+	respond @internal 404
+	reverse_proxy server:3000
+}
