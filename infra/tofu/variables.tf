@@ -6,14 +6,19 @@ variable "name" {
   default     = "society4-be"
 }
 
+variable "allowed_locations" {
+  description = <<-EOT
+    Where this instance may run. This is an instance setting: the Belgian instance requires the EU.
+    A fork for another region sets its own list here (for example ["ash", "hil"] for the US).
+  EOT
+  type    = list(string)
+  default = ["fsn1", "nbg1", "hel1"] # Hetzner's EU locations
+}
+
 variable "location" {
-  description = "Hetzner location. The Belgian instance must stay in the EU: fsn1, nbg1 (Germany) or hel1 (Finland)."
+  description = "Hetzner location. Must be one of allowed_locations."
   type        = string
   default     = "fsn1"
-  validation {
-    condition     = contains(["fsn1", "nbg1", "hel1"], var.location)
-    error_message = "Pick an EU location: fsn1, nbg1 or hel1."
-  }
 }
 
 variable "server_type" {

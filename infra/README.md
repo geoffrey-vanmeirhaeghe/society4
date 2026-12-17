@@ -13,6 +13,14 @@ with https in front. About EUR 10 a month on Hetzner (a CX33 with daily backups)
 **This runs on the Chiado test network until the move to Gnosis** (see `contracts/MIGRATION.md` and issue #13).
 Apps show a TEST VERSION banner until then.
 
+## Another region or another provider
+
+The region is a setting, not a rule baked into the code. The Belgian instance keeps it to the EU; a fork for another
+region changes two lines in `tofu/terraform.tfvars` (`allowed_locations` and `location`).
+
+Only `tofu/` is Hetzner-specific (about 100 lines). Everything that runs (`compose.prod.yml`, `Caddyfile`, `make-env.mjs`)
+works on any Linux server with Docker, from any provider, or on your own hardware: skip step 1 and start at step 2.
+
 ## 1. Create the server (on your computer)
 
 You need a Hetzner Cloud account, an API token (Hetzner console > your project > Security > API tokens, read and write),

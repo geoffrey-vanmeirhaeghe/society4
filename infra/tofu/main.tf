@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-# One small EU server for the Society4 backbone, with a firewall and daily backups.
+# One small server for the Society4 backbone (in the EU for the Belgian instance), with a firewall and daily backups.
 # No secrets here: they are made on the server itself (infra/make-env.mjs) and never leave it.
 
 resource "hcloud_ssh_key" "admin" {
@@ -41,6 +41,15 @@ resource "hcloud_firewall" "backbone" {
 }
 
 resource "hcloud_server" "backbone" {
+  lifecycle {
+    precondition {
+      condition     = contains(var.allowed_locations, var.location)
+      error_message = "This location is not in allowed_locations for this instance."
+    }
+    # Changing the start-up script later must not rebuild the server (and lose its data).
+    ignore_changes = [user_data, ssh_keys]
+  }
+
   name         = var.name
   server_type  = var.server_type
   image        = "ubuntu-24.04"
@@ -57,10 +66,5 @@ resource "hcloud_server" "backbone" {
 
   labels = {
     app = "society4"
-  }
-
-  lifecycle {
-    # Changing the start-up script later must not rebuild the server (and lose its data).
-    ignore_changes = [user_data, ssh_keys]
   }
 }
