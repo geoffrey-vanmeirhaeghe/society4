@@ -10,6 +10,9 @@ import { fromPool, migrate } from "./db.js";
 import { createPendingWallets, keycloakAdmin } from "./login-events.js";
 import { checkSubscribers, deliverDue, signer } from "./events.js";
 import { readFileSync } from "node:fs";
+import { sendDue } from "./notifications.js";
+import { personVerifier } from "./people-api.js";
+import { realSenders } from "./senders.js";
 
 const env = process.env;
 const BATCH_EVERY_MS = Number(env.S4_BATCH_EVERY_MS ?? 60 * 60 * 1000);
@@ -81,12 +84,38 @@ async function main() {
     }, 15_000);
   }
 
+  // Notifications (backbone only): needs the login, for people's tokens and their email address.
+  const loginIssuer = env.S4_LOGIN_URL ? `${env.S4_LOGIN_URL.replace(/\/$/, "")}/realms/${env.S4_LOGIN_REALM ?? "society4"}` : undefined;
+  if (loginIssuer && loginAdmin) {
+    const senders = realSenders({
+      login: loginAdmin,
+      smtpUrl: env.S4_SMTP_URL,
+      mailFrom: env.S4_MAIL_FROM,
+      vapid: env.S4_VAPID_PUBLIC_KEY
+        ? { subject: env.S4_VAPID_SUBJECT ?? "https://society4.be", publicKey: env.S4_VAPID_PUBLIC_KEY, privateKey: env.S4_VAPID_PRIVATE_KEY ?? "" }
+        : undefined,
+    });
+    let sending = false;
+    setInterval(async () => {
+      if (sending) return;
+      sending = true;
+      try {
+        await sendDue(db, senders);
+      } catch (err) {
+        app.log.error(err, "sending notifications failed; will retry");
+      } finally {
+        sending = false;
+      }
+    }, 10_000);
+  }
+
   const app = buildApi({
     chain,
     allowedTargets,
     logger: true,
     loginEvents: loginSecret ? { db, secret: loginSecret, onRecorded: () => void makeWallets() } : undefined,
     events: eventKey ? { subscribers, signer: eventKey } : undefined,
+    people: loginIssuer ? { db, verify: personVerifier(loginIssuer) } : undefined,
   });
   if (loginSecret) setInterval(() => void makeWallets(), 60_000);
 

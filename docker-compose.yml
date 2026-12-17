@@ -36,6 +36,12 @@ services:
       # Make a key once: node -e "console.log(require('crypto').generateKeyPairSync('ed25519').privateKey.export({format:'der',type:'pkcs8'}).toString('base64'))"
       S4_EVENT_SUBSCRIBERS: ${S4_EVENT_SUBSCRIBERS:-}
       S4_EVENTS_SIGNING_KEY: ${S4_EVENTS_SIGNING_KEY:-}
+      # Notifications (backbone only). Push: make Web Push keys once with npx web-push generate-vapid-keys.
+      # Email: an EU SMTP provider, e.g. smtps://user:pass@smtp.example.eu:465. No SMS.
+      S4_VAPID_PUBLIC_KEY: ${S4_VAPID_PUBLIC_KEY:-}
+      S4_VAPID_PRIVATE_KEY: ${S4_VAPID_PRIVATE_KEY:-}
+      S4_SMTP_URL: ${S4_SMTP_URL:-}
+      S4_MAIL_FROM: ${S4_MAIL_FROM:-}
     ports:
       - "3000:3000"
     depends_on:
