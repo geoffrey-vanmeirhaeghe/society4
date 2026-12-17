@@ -13,6 +13,7 @@ import { createPendingWallets, keycloakAdmin } from "./login-events.js";
 import { checkSubscribers, deliverDue, signer } from "./events.js";
 import { readFileSync } from "node:fs";
 import { sendDue } from "./notifications.js";
+import { createRemoteJWKSet } from "jose";
 import { personVerifier } from "./people-api.js";
 import { realSenders } from "./senders.js";
 
@@ -90,7 +91,11 @@ async function main() {
   }
 
   // Notifications (backbone only): needs the login, for people's tokens and their email address.
-  const loginIssuer = env.S4_LOGIN_URL ? `${env.S4_LOGIN_URL.replace(/\/$/, "")}/realms/${env.S4_LOGIN_REALM ?? "society4"}` : undefined;
+  // The login may be reached inside the server's own network (S4_LOGIN_URL) while its tokens name its
+  // public address as issuer (S4_LOGIN_ISSUER, e.g. https://login.society4.be/realms/society4).
+  const loginRealmUrl = env.S4_LOGIN_URL ? `${env.S4_LOGIN_URL.replace(/\/$/, "")}/realms/${env.S4_LOGIN_REALM ?? "society4"}` : undefined;
+  const loginIssuer = env.S4_LOGIN_ISSUER || loginRealmUrl;
+  const loginKeys = loginRealmUrl ? createRemoteJWKSet(new URL(`${loginRealmUrl}/protocol/openid-connect/certs`)) : undefined;
   if (loginIssuer && loginAdmin) {
     const senders = realSenders({
       login: loginAdmin,
@@ -121,7 +126,7 @@ async function main() {
         db,
         key: dataKey,
         directory: chainDirectory(db, chain!),
-        verify: personVerifier(loginIssuer!),
+        verify: personVerifier(loginIssuer!, loginKeys),
         origins: (env.S4_PASSKEY_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
         rpId: env.S4_PASSKEY_RP_ID || undefined,
       }
@@ -134,7 +139,7 @@ async function main() {
     logger: true,
     loginEvents: loginSecret ? { db, secret: loginSecret, onRecorded: () => void makeWallets() } : undefined,
     events: eventKey ? { subscribers, signer: eventKey } : undefined,
-    people: loginIssuer ? { db, verify: personVerifier(loginIssuer) } : undefined,
+    people: loginIssuer ? { db, verify: personVerifier(loginIssuer, loginKeys) } : undefined,
     requests,
   });
   if (loginSecret) setInterval(() => void makeWallets(), 60_000);

@@ -18,3 +18,11 @@ templates/web/test-results/
 templates/web/playwright-report/
 .env.local
 templates/web/*.tsbuildinfo
+
+# Infrastructure: state and settings stay on the operator's computer / the server
+infra/tofu/.terraform/
+infra/tofu/*.tfstate
+infra/tofu/*.tfstate.*
+infra/tofu/terraform.tfvars
+infra/tofu/.terraform.lock.hcl
+infra/config/subscribers.json

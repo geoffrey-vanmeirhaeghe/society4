@@ -1,0 +1,56 @@
+name: infra
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - infra/**
+      - login/**
+      - server/**
+      - .github/workflows/infra.yml
+
+jobs:
+  tofu:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/tofu
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@v1
+      - run: tofu fmt -check -recursive
+      - run: tofu init -backend=false
+      - run: tofu validate
+
+  # The whole production stack on the runner, with Caddy's own local certificates for *.localhost.
+  stack:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Make settings (fresh random secrets)
+        run: node make-env.mjs localhost ops@example.org
+      - name: Start everything
+        run: docker compose -f compose.prod.yml --env-file .env up -d --build --wait
+      - name: Configure the login
+        run: docker compose -f compose.prod.yml --env-file .env run --rm login-apply
+      - name: Check it answers over https, and keeps private doors shut
+        run: |
+          set -e
+          r="--resolve api.localhost:443:127.0.0.1 --resolve login.localhost:443:127.0.0.1"
+          for i in $(seq 1 30); do curl -skf $r https://api.localhost/health && break; sleep 2; done
+          curl -skf $r https://api.localhost/health | grep -q '"ok":true'
+          curl -skf $r https://api.localhost/events/public-key | grep -q '"keys"'
+          curl -skf $r https://login.localhost/realms/society4/.well-known/openid-configuration | grep -q '"issuer":"https://login.localhost/realms/society4"'
+          test "$(curl -sk $r -o /dev/null -w '%{http_code}' https://login.localhost/admin/)" = 404
+          test "$(curl -sk $r -o /dev/null -w '%{http_code}' -X POST https://api.localhost/login-events)" = 404
+          test "$(curl -sk $r -o /dev/null -w '%{http_code}' https://api.localhost/me/notifications)" = 401
+      - name: Logs
+        if: failure()
+        run: docker compose -f compose.prod.yml --env-file .env logs --tail 200
