@@ -53,6 +53,28 @@ A record of who helped whom, built to scale to millions of people.
 - An objection needs a reason (its text stays off-chain). It puts only that entry on hold.
 - When a helper collects as many objections in a circle as the app team's threshold (default 3), apps are told to start a circle conversation. No automatic punishment.
 - The objector can withdraw an objection; the entry then counts as confirmed.
+- Every entry names its request. It only counts when the request log proves the person helped asked for it, before the help was logged, and when both people were in the circle.
+
+## Request log (`src/RequestLog.sol`)
+
+Proof that help was asked for. The shared request service (run by the core team) puts one fingerprint per time window on-chain, with one leaf per person who asked. Only the core team can move the service to a new key.
+
+## Deploy
+
+`script/Deploy.s.sol` creates all contracts through the standard CREATE2 deployer with a fixed salt. With the same deploy key they land on **the same addresses on Chiado and on Gnosis**, and so does every person's hidden wallet. Running it again changes nothing.
+
+The deploy key becomes the core team's admin key. Keep it safe (a hardware wallet is best) and use the same one for the real network later.
+
+```sh
+cd contracts
+export CHIADO_RPC_URL=https://rpc.chiadochain.net
+# REQUEST_SERVER: the address of the backbone server's key (it anchors requests).
+REQUEST_SERVER=0x... forge script script/Deploy.s.sol --rpc-url chiado --broadcast --private-key $DEPLOY_KEY
+```
+
+It writes the addresses to `deployments/<chain id>.json` (10200 is Chiado, 100 is Gnosis) and prints the `S4_...` settings for the server. Get test xDAI for the deploy key and the server key from the Chiado faucet first.
+
+**This is the test network.** Before any real use, move to Gnosis: see [MIGRATION.md](MIGRATION.md) and issue #13.
 
 ## Run the tests
 

@@ -71,6 +71,8 @@ contract ContributionLog {
     Circles public immutable circles;
     RequestLog public immutable requests;
 
+    /// @notice Open only while the core team copies history over from the test network.
+    bool public importOpen = true;
     uint256 public appCount;
     mapping(uint256 => App) private _apps;
 
@@ -80,6 +82,7 @@ contract ContributionLog {
     mapping(bytes32 => bytes32) public objectionReason; // entry key => reason fingerprint (0 = none)
     mapping(uint256 => mapping(uint256 => mapping(uint256 => uint32))) public objectionCount; // app => circle => helper
 
+    event ImportClosed();
     event AppRegistered(uint256 indexed app, uint256 indexed owner, address server);
     event AppUpdated(uint256 indexed app, address server, uint32 conversationThreshold);
     event Anchored(
@@ -92,6 +95,8 @@ contract ContributionLog {
     event ConversationNeeded(uint256 indexed app, uint256 indexed circle, uint256 indexed helper, uint32 objections);
 
     error NotMember();
+    error NotAdmin();
+    error ImportClosedAlready();
     error NotAppOwner();
     error NotAppServer();
     error BadWindow();
@@ -185,6 +190,42 @@ contract ContributionLog {
         emit ObjectionWithdrawn(batch, key);
     }
 
+    // ---------------------------------------------------------------- moving networks
+
+    /// @notice Copy an app from the old network, keeping its number. Apps must come in order.
+    function importApp(App calldata a) external returns (uint256 app) {
+        _importer();
+        app = ++appCount;
+        _apps[app] = a;
+        emit AppRegistered(app, a.owner, a.server);
+    }
+
+    /// @notice Copy a batch fingerprint, with its original times, so the 7-day windows keep their meaning.
+    function importBatch(Batch calldata b) external returns (uint256 batch) {
+        _importer();
+        if (b.app == 0 || b.app > appCount) revert NotAppServer();
+        batch = ++batchCount;
+        _batches[batch] = b;
+        emit Anchored(b.app, batch, b.root, b.windowStart, b.windowEnd, b.entries);
+    }
+
+    /// @notice Copy an objection that was still standing.
+    function importObjection(uint256 batch, bytes32 entry, uint256 circle, uint256 helper, bytes32 reason) external {
+        _importer();
+        if (reason == 0) revert NeedsReason();
+        if (objectionReason[entry] != 0) revert AlreadyObjected();
+        objectionReason[entry] = reason;
+        objectionCount[_batches[batch].app][circle][helper] += 1;
+        emit Objected(batch, entry, helper, circle, reason);
+    }
+
+    /// @notice Close importing for good.
+    function closeImport() external {
+        _importer();
+        importOpen = false;
+        emit ImportClosed();
+    }
+
     // ---------------------------------------------------------------- views
 
     /// @notice Where an entry stands.
@@ -236,6 +277,11 @@ contract ContributionLog {
         if (!requests.contains(request.batch, entry.circle, entry.helped, entry.request, request.proof)) return false;
         // The request must have existed before the help was logged.
         return requests.batchInfo(request.batch).windowStart < b.windowEnd;
+    }
+
+    function _importer() private view {
+        if (msg.sender != identity.admin()) revert NotAdmin();
+        if (!importOpen) revert ImportClosedAlready();
     }
 
     function _member() private view returns (uint256 me) {

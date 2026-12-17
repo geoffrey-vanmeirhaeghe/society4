@@ -46,6 +46,8 @@ contract Circles is IHistory {
     Identity public immutable identity;
 
     uint256 public circleCount;
+    /// @notice Open only while the core team copies circles over from the test network.
+    bool public importOpen = true;
     mapping(uint256 => Circle) private _circles;
     mapping(uint256 => mapping(uint256 => bool)) public isCircleMember; // circle => person
     mapping(uint256 => mapping(uint256 => bool)) public isInvited; // circle => person
@@ -59,6 +61,7 @@ contract Circles is IHistory {
 
     mapping(uint256 => mapping(uint256 => bool)) private _shared; // person => person => were in a circle together
 
+    event ImportClosed();
     event CircleCreated(uint256 indexed circle, uint256 indexed creator, bytes32 agreement);
     event Invited(uint256 indexed circle, uint256 indexed person, uint256 indexed by);
     event Joined(uint256 indexed circle, uint256 indexed person);
@@ -70,6 +73,8 @@ contract Circles is IHistory {
     event AgreementChanged(uint256 indexed circle, bytes32 agreement);
 
     error NotMember();
+    error NotAdmin();
+    error ImportClosedAlready();
     error NotInCircle();
     error AlreadyInCircle();
     error NotInvited();
@@ -118,16 +123,7 @@ contract Circles is IHistory {
     /// @notice Leave a circle. Your shared history with its members stays.
     function leave(uint256 circle) external {
         uint256 me = _inCircle(circle);
-        isCircleMember[circle][me] = false;
-        uint256[] storage people = _members[circle];
-        uint256 i = _slot[circle][me] - 1;
-        uint256 last = people[people.length - 1];
-        people[i] = last;
-        _slot[circle][last] = i + 1;
-        people.pop();
-        delete _slot[circle][me];
-        _circles[circle].memberCount -= 1;
-        emit Left(circle, me);
+        _remove(circle, me);
 
         uint256 n = pollCount[circle];
         Poll storage p = _polls[circle][n];
@@ -139,6 +135,38 @@ contract Circles is IHistory {
             _voter[circle][n][me] = NOT_A_VOTER;
             _settle(circle, n);
         }
+    }
+
+    // ---------------------------------------------------------------- moving networks
+
+    /// @notice Copy a circle from the old network, keeping its number. Circles must come in order.
+    ///         Its people are then replayed with importJoin/importLeave in the order it happened,
+    ///         so shared history comes out exactly the same. Open polls and invites are not copied.
+    function importCircle(bytes32 agreement, uint64 createdAt, uint256 creator) external returns (uint256 circle) {
+        _importer();
+        circle = ++circleCount;
+        _circles[circle] = Circle({agreement: agreement, memberCount: 0, createdAt: createdAt, creator: creator});
+        emit CircleCreated(circle, creator, agreement);
+    }
+
+    function importJoin(uint256 circle, uint256 person) external {
+        _importer();
+        if (circle == 0 || circle > circleCount) revert UnknownCircle();
+        if (isCircleMember[circle][person]) revert AlreadyInCircle();
+        _join(circle, person);
+    }
+
+    function importLeave(uint256 circle, uint256 person) external {
+        _importer();
+        if (!isCircleMember[circle][person]) revert NotInCircle();
+        _remove(circle, person);
+    }
+
+    /// @notice Close importing for good.
+    function closeImport() external {
+        _importer();
+        importOpen = false;
+        emit ImportClosed();
     }
 
     // ---------------------------------------------------------------- agreement
@@ -203,6 +231,24 @@ contract Circles is IHistory {
         wasMember[circle][person] = true;
         c.memberCount += 1;
         emit Joined(circle, person);
+    }
+
+    function _remove(uint256 circle, uint256 me) private {
+        isCircleMember[circle][me] = false;
+        uint256[] storage people = _members[circle];
+        uint256 i = _slot[circle][me] - 1;
+        uint256 last = people[people.length - 1];
+        people[i] = last;
+        _slot[circle][last] = i + 1;
+        people.pop();
+        delete _slot[circle][me];
+        _circles[circle].memberCount -= 1;
+        emit Left(circle, me);
+    }
+
+    function _importer() private view {
+        if (msg.sender != identity.admin()) revert NotAdmin();
+        if (!importOpen) revert ImportClosedAlready();
     }
 
     function _openPoll(uint256 circle, bytes32 agreement) private returns (uint256 n) {

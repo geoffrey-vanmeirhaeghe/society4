@@ -27,13 +27,17 @@ contract RequestLog {
     /// @notice The key of the shared request service. Set by the Society4 admin (the core team).
     address public server;
     uint64 public lastWindowEnd;
+    /// @notice Open only while the core team copies history over from the test network.
+    bool public importOpen = true;
     uint256 public batchCount;
     mapping(uint256 => Batch) private _batches;
 
     event ServerChanged(address server);
+    event ImportClosed();
     event Anchored(uint256 indexed batch, bytes32 root, uint64 windowStart, uint64 windowEnd, uint32 leaves);
 
     error NotAdmin();
+    error ImportClosedAlready();
     error NotServer();
     error BadWindow();
     error EmptyBatch();
@@ -70,6 +74,28 @@ contract RequestLog {
             leaves: leaves
         });
         emit Anchored(batch, root, windowStart, windowEnd, leaves);
+    }
+
+    /// @notice Copy a batch from the old network, with its original times. Batches must come in order.
+    function importBatch(Batch calldata b) external returns (uint256 batch) {
+        _importer();
+        if (b.windowStart < lastWindowEnd || b.windowEnd <= b.windowStart) revert BadWindow();
+        lastWindowEnd = b.windowEnd;
+        batch = ++batchCount;
+        _batches[batch] = b;
+        emit Anchored(batch, b.root, b.windowStart, b.windowEnd, b.leaves);
+    }
+
+    /// @notice Close importing for good.
+    function closeImport() external {
+        _importer();
+        importOpen = false;
+        emit ImportClosed();
+    }
+
+    function _importer() private view {
+        if (msg.sender != identity.admin()) revert NotAdmin();
+        if (!importOpen) revert ImportClosedAlready();
     }
 
     /// @notice Did `asker` ask for `request` in `circle`, as recorded in `batch`?
