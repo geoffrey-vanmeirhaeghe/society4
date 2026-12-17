@@ -187,6 +187,20 @@ describe("saying 'I did it'", () => {
     expect((await done("bert", id, { origin: "https://phishing.example" })).statusCode).toBe(403);
   });
 
+  it("works with passkeys made for the shared Society4 domain, from any app on it", async () => {
+    const { db, key, as, ask, passkeys } = await setup();
+    const id = await ask("ann");
+    await as("bert")("POST", `/requests/${id}/offer`);
+    const challenge = await doneChallenge(db, "bert", id);
+    const origins = ["https://daycare.society4.example"];
+    // A passkey for another domain is refused.
+    const wrong = passkeys.bert.assert(challenge, "cred-bert", "https://daycare.society4.example", "other.example");
+    await expect(markDone(db, key, "bert", id, { challenge, assertion: wrong }, origins, new Date(), "society4.example")).rejects.toThrow();
+    const again = await doneChallenge(db, "bert", id);
+    const ok = passkeys.bert.assert(again, "cred-bert", "https://daycare.society4.example", "society4.example");
+    expect(await markDone(db, key, "bert", id, { challenge: again, assertion: ok }, origins, new Date(), "society4.example")).toHaveLength(1);
+  });
+
   it("a signature works once, and only for 10 minutes", async () => {
     const { db, key, as, ask, passkeys } = await setup();
     const id = await ask("ann");

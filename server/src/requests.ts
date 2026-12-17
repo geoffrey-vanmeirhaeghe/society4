@@ -251,6 +251,7 @@ export async function markDone(
   input: { challenge: Hex; assertion: Assertion; note?: string },
   origins: string[],
   now = new Date(),
+  rpId?: string,
 ): Promise<number[]> {
   const { entries, askers } = await db.transaction(async (tx) => {
     const { rows: ch } = await tx.query<{ request_id: string; login_id: string; expires_at: Date }>(
@@ -266,7 +267,7 @@ export async function markDone(
       [input.assertion?.credentialId ?? "", loginId],
     );
     const challenge = Buffer.from(input.challenge.slice(2), "hex");
-    if (!keys[0] || !verifyAssertion(input.assertion, keys[0], { challenge, origins })) {
+    if (!keys[0] || !verifyAssertion(input.assertion, keys[0], { challenge, origins, rpId })) {
       throw new RequestError(403, "that passkey signature is not valid");
     }
 

@@ -21,9 +21,9 @@ export class TestPasskey {
   }
 
   /** What a browser's navigator.credentials.get() returns, as an app sends it to the server (base64url, DER signature). */
-  assert(challenge: Hex, credentialId: string, origin = "https://app.society4.example") {
+  assert(challenge: Hex, credentialId: string, origin = "https://app.society4.example", rpId = new URL(origin).hostname) {
     const clientDataJSON = JSON.stringify({ type: "webauthn.get", challenge: Buffer.from(challenge.slice(2), "hex").toString("base64url"), origin });
-    const authenticatorData = Buffer.concat([sha256(Buffer.from(new URL(origin).hostname)), Buffer.from([0x05]), Buffer.alloc(4)]);
+    const authenticatorData = Buffer.concat([sha256(Buffer.from(rpId)), Buffer.from([0x05]), Buffer.alloc(4)]);
     const signature = sign("sha256", Buffer.concat([authenticatorData, sha256(Buffer.from(clientDataJSON))]), this.privateKey);
     return {
       credentialId,

@@ -46,6 +46,8 @@ services:
       # Society4 apps whose passkey signatures count, comma-separated (e.g. https://daycare.society4.be).
       S4_REQUEST_LOG: ${S4_REQUEST_LOG:-}
       S4_PASSKEY_ORIGINS: ${S4_PASSKEY_ORIGINS:-}
+      # The domain the Society4 passkeys belong to (the login's parent domain, e.g. society4.be).
+      S4_PASSKEY_RP_ID: ${S4_PASSKEY_RP_ID:-}
     ports:
       - "3000:3000"
     depends_on:

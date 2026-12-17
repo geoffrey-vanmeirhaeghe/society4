@@ -22,6 +22,11 @@ export interface Expected {
   challenge: Buffer;
   /** Web origins allowed to ask for the signature, e.g. https://daycare.society4.be */
   origins: string[];
+  /**
+   * The passkeys' "relying party": the domain they belong to. The Society4 login makes passkeys for the
+   * shared parent domain (e.g. society4.be), so every app on a subdomain can use them. Defaults to the origin's host.
+   */
+  rpId?: string;
 }
 
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest();
@@ -40,9 +45,9 @@ export function verifyAssertion(a: Assertion, key: PasskeyPublicKey, expected: E
 
     const authData = b64(a.authenticatorData);
     if (authData.length < 37) return false;
-    // The passkey must belong to the site the person is on: rpIdHash is sha256 of that site's host.
-    const host = new URL(clientData.origin).hostname;
-    if (!authData.subarray(0, 32).equals(sha256(Buffer.from(host)))) return false;
+    // The passkey must belong to Society4: rpIdHash is sha256 of the domain the passkeys were made for.
+    const rpId = expected.rpId ?? new URL(clientData.origin).hostname;
+    if (!authData.subarray(0, 32).equals(sha256(Buffer.from(rpId)))) return false;
     if ((authData[32] & 0x01) === 0) return false; // user present
 
     const publicKey = createPublicKey({

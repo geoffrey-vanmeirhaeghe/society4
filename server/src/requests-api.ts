@@ -28,6 +28,8 @@ export interface RequestDeps {
   verify: PersonVerifier;
   /** Web origins of Society4 apps whose passkey signatures are accepted. */
   origins: string[];
+  /** The domain the Society4 passkeys belong to (e.g. society4.be). */
+  rpId?: string;
 }
 
 const circleId = (v: unknown) => (typeof v === "string" && /^\d{1,78}$/.test(v) ? BigInt(v) : undefined);
@@ -86,7 +88,7 @@ export function requestRoutes(app: FastifyInstance, deps: RequestDeps) {
           ["credentialId", "authenticatorData", "clientDataJSON", "signature"].every((k) => typeof (assertion as never)[k] === "string");
         if (!ok) return reply.code(400).send({ error: "a challenge and a passkey signature are needed" });
         return run(reply, async () => ({
-          entries: await markDone(db, key, who(req), req.params.id, { challenge: challenge as Hex, assertion: assertion!, note }, origins),
+          entries: await markDone(db, key, who(req), req.params.id, { challenge: challenge as Hex, assertion: assertion!, note }, origins, undefined, deps.rpId),
         }));
       },
     );

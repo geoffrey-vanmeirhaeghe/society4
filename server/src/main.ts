@@ -123,6 +123,7 @@ async function main() {
         directory: chainDirectory(db, chain!),
         verify: personVerifier(loginIssuer!),
         origins: (env.S4_PASSKEY_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
+        rpId: env.S4_PASSKEY_RP_ID || undefined,
       }
     : undefined;
   if (requests && requests.origins.length === 0) throw new Error("S4_PASSKEY_ORIGINS must list the app origins whose passkeys may sign");

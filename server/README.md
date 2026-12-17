@@ -43,6 +43,7 @@ Each hour, everyone who asked becomes a leaf `(circle, person, request fingerpri
 | `S4_APP_ID` | This app's number in `ContributionLog`. |
 | `S4_IDENTITY`, `S4_CIRCLES`, `S4_CONTRIBUTION_LOG`, `S4_PASSKEY_FACTORY` | Contract addresses. |
 | `S4_REQUEST_LOG` | Backbone only: the `RequestLog` contract. Turns on the request service (with the login settings). |
+| `S4_PASSKEY_RP_ID` | Backbone only: the domain the Society4 passkeys belong to (e.g. `society4.be`). |
 | `S4_PASSKEY_ORIGINS` | Backbone only: comma-separated web origins of Society4 apps whose passkey signatures count. |
 
 ## Run it
