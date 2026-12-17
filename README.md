@@ -33,3 +33,8 @@ There is no token and no currency. The backbone keeps a confirmed record of who 
 - [Security](SECURITY.md): how to report a vulnerability.
 - [Contributing](CONTRIBUTING.md): how to help, and the DCO sign-off.
 - [RFCs](rfcs/README.md): how to propose changes to the foundations, and the [decision log](decisions/README.md).
+
+## Try it on your computer
+
+`dev/start.sh` starts the whole backbone (local chain, login, backbone server) and the example web app. See [dev/README.md](dev/README.md).
+
