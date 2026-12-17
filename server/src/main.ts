@@ -7,7 +7,7 @@ import { buildBatch } from "./batches.js";
 import { anchorPending, anchorPendingRequests, anchorRequests, chainDirectory, ChainClient } from "./chain.js";
 import { loadKey } from "./crypto.js";
 import { buildRequestBatch } from "./request-batches.js";
-import { generateRotations } from "./requests.js";
+import { autoConfirmDue, generateRotations } from "./requests.js";
 import { fromPool, migrate } from "./db.js";
 import { createPendingWallets, keycloakAdmin } from "./login-events.js";
 import { checkSubscribers, deliverDue, signer } from "./events.js";
@@ -149,6 +149,8 @@ async function main() {
       // Requests first: a request must be on-chain no later than the help that answers it.
       if (requestService) {
         const made = await generateRotations(db, dataKey);
+        const auto = await autoConfirmDue(db, dataKey);
+        if (auto) app.log.info({ auto }, "rotation turns counted automatically");
         if (made) app.log.info({ made }, "rotation turns created");
         const rb = await buildRequestBatch(db, new Date());
         if (rb) app.log.info({ batch: rb.id, leaves: rb.leafCount, root: rb.root }, "request batch closed");

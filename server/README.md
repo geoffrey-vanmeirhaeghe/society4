@@ -29,6 +29,9 @@ Every contribution starts from a request. The backbone runs one request service 
 | `POST /requests/:id/done {challenge, assertion, note?}` | Log the help: one entry per person who asked, each of them is notified. |
 | `POST /schedules {circle, details, members, everyDays, firstAt}` | Propose a rotation. It starts when everyone in it said yes. |
 | `POST /schedules/:id/agree`, `/stop` | Say yes to a rotation, or stop it. |
+| `POST /requests/:id/skip` | A rotation turn didn't happen: the host or anyone it was for says so, and nothing is logged. |
+
+**Rotations that count by themselves (app option, off by default).** An app can create a rotation with `autoConfirmAfterHours` (1 to 168). Each turn is then logged that many hours after it, without the host confirming, unless someone skipped it first. Everyone it was for is told and can still object for 7 days. Everyone in the rotation sees this setting when they say yes to it.
 
 Each hour, everyone who asked becomes a leaf `(circle, person, request fingerprint)` in one Merkle tree, and its root goes on-chain (`RequestLog.anchor`). The contribution log only counts an entry when the person helped is proven to have asked, in a window that started before the help was logged.
 

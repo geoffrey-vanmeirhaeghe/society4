@@ -33,6 +33,7 @@ export class RequestError extends Error {
 export const MAX_HELPERS = 50; // a circle has at most 50 people
 export const CHALLENGE_TTL_MS = 10 * 60 * 1000;
 export const DEFAULT_HORIZON_DAYS = 7; // rotations create their requests a week ahead
+export const MAX_AUTO_HOURS = 7 * 24;
 
 type Details = Record<string, unknown>;
 type Sealed = { salt: string; details: Details };
@@ -46,6 +47,8 @@ export interface RequestView {
   askers: string[];
   helpers: { loginId: string; done: boolean }[];
   rotation: boolean;
+  /** When a rotation turn counts by itself (app option), unless someone skips it first. */
+  countsAutomaticallyAt: string | null;
   createdAt: string;
 }
 
@@ -77,6 +80,7 @@ interface RequestRow {
   schedule_id: string | null;
   created_by: string;
   created_at: Date;
+  auto_confirm_at: Date | null;
 }
 
 async function load(db: Db, id: string, lock = false): Promise<RequestRow> {
@@ -210,6 +214,7 @@ async function view(db: Db, key: Buffer, r: RequestRow): Promise<RequestView> {
     askers: (await people(db, "request_askers", String(r.id))).map((a) => a.login_id),
     helpers: (await people(db, "request_helpers", String(r.id))).map((h) => ({ loginId: h.login_id, done: !!h.done_at })),
     rotation: r.schedule_id !== null,
+    countsAutomaticallyAt: r.auto_confirm_at ? new Date(r.auto_confirm_at).toISOString() : null,
     createdAt: new Date(r.created_at).toISOString(),
   };
 }
@@ -315,7 +320,15 @@ export async function createSchedule(
   key: Buffer,
   dir: Directory,
   loginId: string,
-  input: { circle: bigint; details: Details; members: string[]; everyDays: number; firstAt: Date },
+  input: {
+    circle: bigint;
+    details: Details;
+    members: string[];
+    everyDays: number;
+    firstAt: Date;
+    /** App option: count each turn automatically this many hours after it, unless someone says it didn't happen. */
+    autoConfirmAfterHours?: number;
+  },
 ): Promise<string> {
   const person = await me(dir, loginId);
   const circle = await inCircle(dir, input.circle, person);
@@ -327,10 +340,15 @@ export async function createSchedule(
     throw new RequestError(400, "everyDays must be 1 to 365");
   }
   if (Number.isNaN(input.firstAt.getTime())) throw new RequestError(400, "firstAt must be a date");
+  const auto = input.autoConfirmAfterHours;
+  if (auto !== undefined && (!Number.isInteger(auto) || auto < 1 || auto > MAX_AUTO_HOURS)) {
+    throw new RequestError(400, `autoConfirmAfterHours must be 1 to ${MAX_AUTO_HOURS}`);
+  }
   const members = order.map((m) => circle.find((c) => c.loginId === m));
   if (members.some((m) => !m)) throw new RequestError(400, "everyone in a rotation must be in the circle");
   const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO schedules (circle_id, details_enc, members, every_days, next_at, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    `INSERT INTO schedules (circle_id, details_enc, members, every_days, next_at, created_by, auto_after_hours)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
     [
       input.circle.toString(),
       encrypt(key, JSON.stringify(input.details)),
@@ -338,6 +356,7 @@ export async function createSchedule(
       input.everyDays,
       input.firstAt,
       loginId,
+      auto ?? null,
     ],
   );
   const id = String(rows[0].id);
@@ -355,6 +374,7 @@ interface ScheduleRow {
   next_at: Date;
   next_turn: number;
   state: string;
+  auto_after_hours: number | null;
 }
 const membersOf = (s: ScheduleRow) => (typeof s.members === "string" ? JSON.parse(s.members) : s.members) as { loginId: string; personId: string }[];
 
@@ -405,9 +425,9 @@ export async function generateRotations(db: Db, key: Buffer, now = new Date(), h
         const askers = members.filter((m) => m.loginId !== helper.loginId);
         const { enc, fingerprint } = seal(key, { ...details, at: at.toISOString(), turn });
         const { rows: r } = await tx.query<{ id: string }>(
-          `INSERT INTO requests (circle_id, fingerprint, details_enc, helpers_needed, state, schedule_id, created_by)
-           VALUES ($1, $2, $3, 1, 'full', $4, $5) RETURNING id`,
-          [s.circle_id, fingerprint, enc, s.id, `rotation:${s.id}`],
+          `INSERT INTO requests (circle_id, fingerprint, details_enc, helpers_needed, state, schedule_id, created_by, auto_confirm_at)
+           VALUES ($1, $2, $3, 1, 'full', $4, $5, $6) RETURNING id`,
+          [s.circle_id, fingerprint, enc, s.id, `rotation:${s.id}`, s.auto_after_hours ? new Date(at.getTime() + s.auto_after_hours * 3600_000) : null],
         );
         for (const a of askers) {
           await tx.query(`INSERT INTO request_askers (request_id, login_id, person_id) VALUES ($1, $2, $3)`, [r[0].id, a.loginId, a.personId]);
@@ -423,6 +443,58 @@ export async function generateRotations(db: Db, key: Buffer, now = new Date(), h
   });
   for (const n of notices) await tell(db, [n.helper], "request.new");
   return made;
+}
+
+/**
+ * A rotation turn didn't happen (or someone else stood in outside the app): the host, or anyone it was
+ * for, says so before it's logged. Nothing is logged for it.
+ */
+export async function skipTurn(db: Db, loginId: string, id: string) {
+  await db.transaction(async (tx) => {
+    const r = await load(tx, id, true);
+    if (!r.schedule_id) throw new RequestError(409, "only rotation turns can be skipped; cancel the request instead");
+    const inIt = [...(await people(tx, "request_askers", id)), ...(await people(tx, "request_helpers", id))].some((p) => p.login_id === loginId);
+    if (!inIt) throw new RequestError(403, "you're not in this turn");
+    if (r.state !== "full") throw new RequestError(409, "this turn is already logged or skipped");
+    await tx.query(`UPDATE requests SET state = 'cancelled' WHERE id = $1`, [id]);
+  });
+}
+
+/**
+ * Logs rotation turns whose app counts them automatically and whose time has come. Same entries as a
+ * helper's "I did it", marked as automatic; everyone it was for is told and can still object for 7 days.
+ */
+export async function autoConfirmDue(db: Db, key: Buffer, now = new Date()): Promise<number> {
+  const told: string[] = [];
+  let logged = 0;
+  await db.transaction(async (tx) => {
+    const { rows } = await tx.query<RequestRow>(
+      `SELECT * FROM requests WHERE state = 'full' AND auto_confirm_at IS NOT NULL AND auto_confirm_at <= $1 ORDER BY id LIMIT 500 FOR UPDATE`,
+      [now],
+    );
+    for (const r of rows) {
+      const id = String(r.id);
+      const helpers = (await people(tx, "request_helpers", id)).filter((h) => !h.done_at);
+      const askers = await people(tx, "request_askers", id);
+      for (const h of helpers) {
+        for (const a of askers) {
+          await addEntry(tx, key, {
+            circle: BigInt(r.circle_id),
+            helper: BigInt(h.person_id),
+            helped: BigInt(a.person_id),
+            request: r.fingerprint,
+            details: { request: id, auto: true },
+          });
+          logged++;
+        }
+        await tx.query(`UPDATE request_helpers SET done_at = $3 WHERE request_id = $1 AND login_id = $2`, [id, h.login_id, now]);
+      }
+      await tx.query(`UPDATE requests SET state = 'done' WHERE id = $1`, [id]);
+      told.push(...askers.map((a) => a.login_id));
+    }
+  });
+  await tell(db, told, "contribution.confirm");
+  return logged;
 }
 
 // ------------------------------------------------------------------ forgetting

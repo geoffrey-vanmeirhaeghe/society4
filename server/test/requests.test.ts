@@ -8,7 +8,7 @@ import type { Db } from "../src/db.js";
 import { getEntry } from "../src/entries.js";
 import { recordEvent } from "../src/login-events.js";
 import { buildRequestBatch, REQUEST_LEAF_TYPES, requestProofFor } from "../src/request-batches.js";
-import { CHALLENGE_TTL_MS, doneChallenge, generateRotations, markDone, type Directory } from "../src/requests.js";
+import { autoConfirmDue, CHALLENGE_TTL_MS, doneChallenge, generateRotations, markDone, type Directory } from "../src/requests.js";
 import { testDb, testKey } from "./helpers.js";
 import { TestPasskey } from "./passkey.js";
 
@@ -272,6 +272,56 @@ describe("rotations", () => {
     for (const p of ["bert", "cas"]) await as(p)("POST", `/schedules/${id}/agree`);
     expect((await as("cas")("POST", `/schedules/${id}/stop`)).statusCode).toBe(204);
     expect(await generateRotations(db, key, new Date("2026-12-31T12:00:00Z"))).toBe(0);
+  });
+});
+
+describe("rotations that count by themselves (app option)", () => {
+  const week = { circle: CIRCLE, details: { what: "Wednesday daycare" }, members: ["ann", "bert", "cas"], everyDays: 7, firstAt: "2026-12-23T13:00:00Z" };
+  async function started(autoConfirmAfterHours?: number) {
+    const s = await setup();
+    const id = (await s.as("ann")("POST", "/schedules", { ...week, autoConfirmAfterHours })).json().id;
+    for (const p of ["bert", "cas"]) await s.as(p)("POST", `/schedules/${id}/agree`);
+    await generateRotations(s.db, s.key, new Date("2026-12-17T12:00:00Z"));
+    const turn = (await s.as("ann")("GET", `/requests?circle=${CIRCLE}`)).json().requests[0];
+    return { ...s, turn };
+  }
+
+  it("is off unless the app switches it on: nothing is logged without the host", async () => {
+    const { db, key, turn } = await started();
+    expect(turn.countsAutomaticallyAt).toBeNull();
+    expect(await autoConfirmDue(db, key, new Date("2027-01-31T00:00:00Z"))).toBe(0);
+  });
+
+  it("when on, a turn counts by itself some hours after it, and everyone it was for is told", async () => {
+    const { db, key, turn } = await started(24);
+    expect(turn.countsAutomaticallyAt).toBe("2026-12-24T13:00:00.000Z");
+    expect(await autoConfirmDue(db, key, new Date("2026-12-24T12:59:00Z"))).toBe(0); // not yet
+    expect(await autoConfirmDue(db, key, new Date("2026-12-24T13:00:00Z"))).toBe(2);
+    expect(await entries(db)).toEqual(["1->2", "1->3"]); // Ann hosted Bert's and Cas's kids
+    expect(await notes(db, "bert", "contribution.confirm")).toBe(1);
+    expect(await autoConfirmDue(db, key, new Date("2026-12-25T13:00:00Z"))).toBe(0); // only once
+  });
+
+  it("the host or anyone it was for can say it didn't happen; then nothing is logged", async () => {
+    const { db, key, as, turn } = await started(24);
+    expect((await as("dirk")("POST", `/requests/${turn.id}/skip`)).statusCode).toBe(403); // not in it
+    expect((await as("cas")("POST", `/requests/${turn.id}/skip`)).statusCode).toBe(204);
+    expect(await autoConfirmDue(db, key, new Date("2026-12-31T00:00:00Z"))).toBe(0);
+    expect(await entries(db)).toEqual([]);
+  });
+
+  it("the host can still confirm it themselves earlier; it's not logged twice", async () => {
+    const { db, key, done, turn } = await started(24);
+    expect((await done("ann", turn.id)).statusCode).toBe(200);
+    expect(await autoConfirmDue(db, key, new Date("2026-12-31T00:00:00Z"))).toBe(0);
+    expect(await entries(db)).toEqual(["1->2", "1->3"]);
+  });
+
+  it("the waiting time is limited to a week, and only rotation turns can be skipped", async () => {
+    const { as, ask } = await setup();
+    expect((await as("ann")("POST", "/schedules", { ...week, autoConfirmAfterHours: 24 * 8 })).statusCode).toBe(400);
+    const id = await ask("ann");
+    expect((await as("ann")("POST", `/requests/${id}/skip`)).statusCode).toBe(409);
   });
 });
 

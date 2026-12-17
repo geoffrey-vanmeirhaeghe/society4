@@ -201,6 +201,12 @@ CREATE TABLE IF NOT EXISTS done_challenges (
   expires_at    TIMESTAMPTZ NOT NULL
 );
 
+-- Rotations an app set to count by themselves: a turn is logged automatically some hours after it,
+-- unless the host or someone it was for said it didn't happen. Added after the first release.
+ALTER TABLE schedules ADD COLUMN IF NOT EXISTS auto_after_hours INTEGER;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS auto_confirm_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS requests_auto_due ON requests (auto_confirm_at) WHERE state = 'full' AND auto_confirm_at IS NOT NULL;
+
 -- Login messages already handled, so a repeated message does nothing.
 CREATE TABLE IF NOT EXISTS login_events (
   id            TEXT PRIMARY KEY,
