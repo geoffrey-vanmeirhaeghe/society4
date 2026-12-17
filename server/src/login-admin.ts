@@ -6,6 +6,8 @@ import type { Address } from "viem";
 export interface LoginAdmin {
   /** Writes the person's on-chain identity into their login profile. */
   setIdentity(personId: string, wallet: Address): Promise<void>;
+  /** The person's email and language, read when an email must go out (never stored here). */
+  contact(personId: string): Promise<{ email?: string; locale?: string } | undefined>;
 }
 
 /** Talks to the login's admin API with the backbone's own service account (client credentials). */
@@ -24,6 +26,14 @@ export function keycloakAdmin(opts: { url: string; realm: string; clientId: stri
     return token.value;
   }
   return {
+    async contact(personId) {
+      const url = `${base}/admin/realms/${opts.realm}/users/${encodeURIComponent(personId)}`;
+      const res = await fetchFn(url, { headers: { Authorization: `Bearer ${await accessToken()}` } });
+      if (res.status === 404) return undefined;
+      if (!res.ok) throw new Error(`login user lookup failed (${res.status})`);
+      const user = (await res.json()) as { email?: string; attributes?: Record<string, string[]> };
+      return { email: user.email, locale: user.attributes?.locale?.[0] };
+    },
     async setIdentity(personId, wallet) {
       const url = `${base}/admin/realms/${opts.realm}/users/${encodeURIComponent(personId)}`;
       const headers = { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" };

@@ -35,7 +35,7 @@ async function setup() {
   const made: string[] = [];
   const chain = { createWallet: async (qx: string) => (made.push(qx), WALLET) };
   const synced: [string, string][] = [];
-  const login = { setIdentity: async (p: string, w: string) => void synced.push([p, w]) };
+  const login = { setIdentity: async (p: string, w: string) => void synced.push([p, w]), contact: async () => undefined };
   return { db, send, chain, made, login, synced };
 }
 

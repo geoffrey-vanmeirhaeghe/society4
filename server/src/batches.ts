@@ -1,12 +1,12 @@
 // Batching: all entries of a time window become one Merkle tree. Only its root goes on-chain.
 // The leaf format matches ContributionLog.leaf() in the contracts:
-//   keccak256(bytes.concat(keccak256(abi.encode(circle, helper, helped, details))))
+//   keccak256(bytes.concat(keccak256(abi.encode(circle, helper, helped, request, details))))
 // which is exactly OpenZeppelin's StandardMerkleTree leaf for these types.
 import { StandardMerkleTree } from "@openzeppelin/merkle-tree";
 import type { Db } from "./db.js";
 
-export const LEAF_TYPES = ["uint256", "uint256", "uint256", "bytes32"];
-type Leaf = [string, string, string, string];
+export const LEAF_TYPES = ["uint256", "uint256", "uint256", "bytes32", "bytes32"];
+type Leaf = [string, string, string, string, string];
 
 export interface Batch {
   id: number;
@@ -31,17 +31,18 @@ export async function buildBatch(db: Db, windowEnd: Date): Promise<Batch | undef
       circle_id: string;
       helper_id: string;
       helped_id: string;
+      request_hash: string;
       details_hash: string;
       created_at: Date;
     }>(
-      `SELECT id, circle_id, helper_id, helped_id, details_hash, created_at FROM entries
+      `SELECT id, circle_id, helper_id, helped_id, request_hash, details_hash, created_at FROM entries
        WHERE batch_id IS NULL AND created_at < $1 ORDER BY id FOR UPDATE`,
       [windowEnd],
     );
     if (rows.length === 0) return undefined;
 
     const windowStart = prev[0] ? new Date(prev[0].window_end) : new Date(rows[0].created_at);
-    const values: Leaf[] = rows.map((r) => [r.circle_id, r.helper_id, r.helped_id, r.details_hash]);
+    const values: Leaf[] = rows.map((r) => [r.circle_id, r.helper_id, r.helped_id, r.request_hash, r.details_hash]);
     const tree = StandardMerkleTree.of(values, LEAF_TYPES);
 
     const { rows: inserted } = await db.query<{ id: number }>(

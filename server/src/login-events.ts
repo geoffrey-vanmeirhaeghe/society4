@@ -13,6 +13,8 @@ import type { Address, Hex } from "viem";
 import type { Db } from "./db.js";
 import { insertEvent, type Subscriber } from "./events.js";
 import type { LoginAdmin } from "./login-admin.js";
+import { forgetPerson } from "./notifications.js";
+import { forgetRequests } from "./requests.js";
 export { keycloakAdmin, type LoginAdmin } from "./login-admin.js";
 
 export const MAX_AGE_SECONDS = 300;
@@ -83,6 +85,8 @@ export async function recordEvent(db: Db, event: LoginEvent, subscribers: Subscr
       case "person.deleted":
         // Forget the person here. Their on-chain wallet stays (it holds no personal data).
         await tx.query("DELETE FROM people WHERE person_id = $1", [event.personId]);
+        await forgetPerson(tx, event.personId);
+        await forgetRequests(tx, event.personId);
         // Tell every app, so they forget the person too.
         await insertEvent(tx, subscribers, "person.deleted", { personId: event.personId });
         break;

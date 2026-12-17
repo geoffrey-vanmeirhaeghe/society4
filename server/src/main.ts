@@ -4,12 +4,17 @@ import pg from "pg";
 import type { Address, Hex } from "viem";
 import { buildApi } from "./api.js";
 import { buildBatch } from "./batches.js";
-import { anchorPending, ChainClient } from "./chain.js";
+import { anchorPending, anchorPendingRequests, anchorRequests, chainDirectory, ChainClient } from "./chain.js";
 import { loadKey } from "./crypto.js";
+import { buildRequestBatch } from "./request-batches.js";
+import { generateRotations } from "./requests.js";
 import { fromPool, migrate } from "./db.js";
 import { createPendingWallets, keycloakAdmin } from "./login-events.js";
 import { checkSubscribers, deliverDue, signer } from "./events.js";
 import { readFileSync } from "node:fs";
+import { sendDue } from "./notifications.js";
+import { personVerifier } from "./people-api.js";
+import { realSenders } from "./senders.js";
 
 const env = process.env;
 const BATCH_EVERY_MS = Number(env.S4_BATCH_EVERY_MS ?? 60 * 60 * 1000);
@@ -28,11 +33,14 @@ function chainFromEnv(): ChainClient | undefined {
     contributionLog: need("S4_CONTRIBUTION_LOG") as Address,
     passkeyFactory: need("S4_PASSKEY_FACTORY") as Address,
     appId: BigInt(need("S4_APP_ID")),
+    requestLog: env.S4_REQUEST_LOG as Address | undefined,
+    identity: env.S4_IDENTITY as Address | undefined,
+    circles: env.S4_CIRCLES as Address | undefined,
   });
 }
 
 async function main() {
-  loadKey(env.S4_DATA_KEY); // fail fast if the key is missing
+  const dataKey = loadKey(env.S4_DATA_KEY); // fail fast if the key is missing
   const db = fromPool(new pg.Pool({ connectionString: env.DATABASE_URL }));
   await migrate(db);
   const chain = chainFromEnv();
@@ -81,17 +89,67 @@ async function main() {
     }, 15_000);
   }
 
+  // Notifications (backbone only): needs the login, for people's tokens and their email address.
+  const loginIssuer = env.S4_LOGIN_URL ? `${env.S4_LOGIN_URL.replace(/\/$/, "")}/realms/${env.S4_LOGIN_REALM ?? "society4"}` : undefined;
+  if (loginIssuer && loginAdmin) {
+    const senders = realSenders({
+      login: loginAdmin,
+      smtpUrl: env.S4_SMTP_URL,
+      mailFrom: env.S4_MAIL_FROM,
+      vapid: env.S4_VAPID_PUBLIC_KEY
+        ? { subject: env.S4_VAPID_SUBJECT ?? "https://society4.be", publicKey: env.S4_VAPID_PUBLIC_KEY, privateKey: env.S4_VAPID_PRIVATE_KEY ?? "" }
+        : undefined,
+    });
+    let sending = false;
+    setInterval(async () => {
+      if (sending) return;
+      sending = true;
+      try {
+        await sendDue(db, senders);
+      } catch (err) {
+        app.log.error(err, "sending notifications failed; will retry");
+      } finally {
+        sending = false;
+      }
+    }, 10_000);
+  }
+
+  // The shared request service (backbone only): needs the login, the chain, and the request log.
+  const requestService = !!(loginIssuer && chain?.config.requestLog);
+  const requests = requestService
+    ? {
+        db,
+        key: dataKey,
+        directory: chainDirectory(db, chain!),
+        verify: personVerifier(loginIssuer!),
+        origins: (env.S4_PASSKEY_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
+        rpId: env.S4_PASSKEY_RP_ID || undefined,
+      }
+    : undefined;
+  if (requests && requests.origins.length === 0) throw new Error("S4_PASSKEY_ORIGINS must list the app origins whose passkeys may sign");
+
   const app = buildApi({
     chain,
     allowedTargets,
     logger: true,
     loginEvents: loginSecret ? { db, secret: loginSecret, onRecorded: () => void makeWallets() } : undefined,
     events: eventKey ? { subscribers, signer: eventKey } : undefined,
+    people: loginIssuer ? { db, verify: personVerifier(loginIssuer) } : undefined,
+    requests,
   });
   if (loginSecret) setInterval(() => void makeWallets(), 60_000);
 
   setInterval(async () => {
     try {
+      // Requests first: a request must be on-chain no later than the help that answers it.
+      if (requestService) {
+        const made = await generateRotations(db, dataKey);
+        if (made) app.log.info({ made }, "rotation turns created");
+        const rb = await buildRequestBatch(db, new Date());
+        if (rb) app.log.info({ batch: rb.id, leaves: rb.leafCount, root: rb.root }, "request batch closed");
+        const anchoredRequests = await anchorPendingRequests(db, (...a) => anchorRequests(chain!, ...a));
+        if (anchoredRequests) app.log.info({ anchoredRequests }, "request batches anchored on-chain");
+      }
       const batch = await buildBatch(db, new Date());
       if (batch) app.log.info({ batch: batch.id, entries: batch.entryCount, root: batch.root }, "batch closed");
       if (chain) {

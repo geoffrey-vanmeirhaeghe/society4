@@ -13,6 +13,25 @@ Each app team runs its own server. It keeps personal data in an encrypted databa
   - `POST /actions {..., auth}` submits the signed action.
   - The server only pays for calls to the Society4 contracts it is configured with, or to the person's own wallet.
 
+## The shared request service (backbone only)
+
+Every contribution starts from a request. The backbone runs one request service that all apps use, with the person's login token:
+
+| Route | What it does |
+|---|---|
+| `POST /requests {circle, details, helpersNeeded?}` | Ask your circle for help. The rest of the circle is notified. |
+| `GET /requests?circle=` | The circle's requests (circle members only). |
+| `POST /requests/:id/join` | "Me too": ask together, one helper helps everyone who asked. |
+| `POST /requests/:id/offer` | Take a helper's spot. When all spots are taken the request is full. |
+| `DELETE /requests/:id/helpers/:helper` | Step back as a helper, or (as someone who asked) say no thanks to one. |
+| `POST /requests/:id/cancel` | The person who asked cancels (only before help is logged). |
+| `POST /requests/:id/done/challenge` | What the helper's passkey must sign to say "I did it". |
+| `POST /requests/:id/done {challenge, assertion, note?}` | Log the help: one entry per person who asked, each of them is notified. |
+| `POST /schedules {circle, details, members, everyDays, firstAt}` | Propose a rotation. It starts when everyone in it said yes. |
+| `POST /schedules/:id/agree`, `/stop` | Say yes to a rotation, or stop it. |
+
+Each hour, everyone who asked becomes a leaf `(circle, person, request fingerprint)` in one Merkle tree, and its root goes on-chain (`RequestLog.anchor`). The contribution log only counts an entry when the person helped is proven to have asked, in a window that started before the help was logged.
+
 ## Settings
 
 | Variable | What it is |
@@ -23,6 +42,9 @@ Each app team runs its own server. It keeps personal data in an encrypted databa
 | `S4_SERVER_KEY` | The server's own key, holding a little xDAI for fees. |
 | `S4_APP_ID` | This app's number in `ContributionLog`. |
 | `S4_IDENTITY`, `S4_CIRCLES`, `S4_CONTRIBUTION_LOG`, `S4_PASSKEY_FACTORY` | Contract addresses. |
+| `S4_REQUEST_LOG` | Backbone only: the `RequestLog` contract. Turns on the request service (with the login settings). |
+| `S4_PASSKEY_RP_ID` | Backbone only: the domain the Society4 passkeys belong to (e.g. `society4.be`). |
+| `S4_PASSKEY_ORIGINS` | Backbone only: comma-separated web origins of Society4 apps whose passkey signatures count. |
 
 ## Run it
 

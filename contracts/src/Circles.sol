@@ -49,6 +49,7 @@ contract Circles is IHistory {
     mapping(uint256 => Circle) private _circles;
     mapping(uint256 => mapping(uint256 => bool)) public isCircleMember; // circle => person
     mapping(uint256 => mapping(uint256 => bool)) public isInvited; // circle => person
+    mapping(uint256 => mapping(uint256 => bool)) public wasMember; // circle => person => ever a member
     mapping(uint256 => uint256[]) private _members; // circle => current members
     mapping(uint256 => mapping(uint256 => uint256)) private _slot; // circle => person => index + 1
 
@@ -199,6 +200,7 @@ contract Circles is IHistory {
         people.push(person);
         _slot[circle][person] = people.length;
         isCircleMember[circle][person] = true;
+        wasMember[circle][person] = true;
         c.memberCount += 1;
         emit Joined(circle, person);
     }

@@ -6,6 +6,8 @@ import type { ChainClient, WebAuthnAuth } from "./chain.js";
 import type { Db } from "./db.js";
 import { parseEvent, recordEvent, verifySignature } from "./login-events.js";
 import type { Signer, Subscriber } from "./events.js";
+import { peopleRoutes, type PersonVerifier } from "./people-api.js";
+import { requestRoutes, type RequestDeps } from "./requests-api.js";
 
 export interface ApiDeps {
   chain?: Pick<ChainClient, "createWallet" | "challengeFor" | "relay">;
@@ -16,6 +18,10 @@ export interface ApiDeps {
   loginEvents?: { db: Db; secret: string; onRecorded?: () => void };
   /** The shared event channel (backbone only): who listens, and the key that signs messages. */
   events?: { subscribers: Subscriber[]; signer: Signer };
+  /** Devices and notification choices for logged-in people (backbone only). */
+  people?: { db: Db; verify: PersonVerifier };
+  /** The shared request service (backbone only). */
+  requests?: RequestDeps;
 }
 
 const hex32 = (v: unknown): v is Hex => isHex(v) && v.length === 66;
@@ -25,6 +31,9 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   const allowed = new Set(deps.allowedTargets.map((a) => a.toLowerCase()));
 
   app.get("/health", async () => ({ ok: true }));
+
+  if (deps.people) peopleRoutes(app, deps.people.db, deps.people.verify);
+  if (deps.requests) requestRoutes(app, deps.requests);
 
   if (deps.events) {
     const { signer } = deps.events;
