@@ -16,6 +16,7 @@ import {
   offerHelp,
   removeHelper,
   RequestError,
+  skipTurn,
   stopSchedule,
   type Directory,
 } from "./requests.js";
@@ -93,7 +94,11 @@ export function requestRoutes(app: FastifyInstance, deps: RequestDeps) {
       },
     );
 
-    s.post<{ Body: { circle?: string; details?: unknown; members?: string[]; everyDays?: number; firstAt?: string } }>(
+    s.post<{ Params: { id: string } }>("/requests/:id/skip", async (req, reply) =>
+      run(reply, async () => reply.code(204).send(await skipTurn(db, who(req), req.params.id))),
+    );
+
+    s.post<{ Body: { circle?: string; details?: unknown; members?: string[]; everyDays?: number; firstAt?: string; autoConfirmAfterHours?: number } }>(
       "/schedules",
       async (req, reply) => {
         const b = req.body ?? {};
@@ -109,6 +114,7 @@ export function requestRoutes(app: FastifyInstance, deps: RequestDeps) {
               members: b.members!.map(String),
               everyDays: Number(b.everyDays),
               firstAt: new Date(b.firstAt!),
+              autoConfirmAfterHours: b.autoConfirmAfterHours,
             }),
           }),
         );
