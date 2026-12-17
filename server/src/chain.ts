@@ -22,6 +22,20 @@ export const contributionLogAbi = parseAbi([
   "event Anchored(uint256 indexed app, uint256 indexed batch, bytes32 root, uint64 windowStart, uint64 windowEnd, uint32 entries)",
 ]);
 
+export const requestLogAbi = parseAbi([
+  "function anchor(bytes32 root, uint64 windowStart, uint64 windowEnd, uint32 leaves) returns (uint256)",
+  "event Anchored(uint256 indexed batch, bytes32 root, uint64 windowStart, uint64 windowEnd, uint32 leaves)",
+]);
+
+export const identityAbi = parseAbi([
+  "struct Person { address key; bool member; uint64 joinedAt; uint8 vouches; }",
+  "function idOf(address key) view returns (uint256)",
+  "function person(uint256 id) view returns (Person)",
+  "function frozen(uint256 id) view returns (bool)",
+]);
+
+export const circlesAbi = parseAbi(["function membersOf(uint256 circle) view returns (uint256[])"]);
+
 export const passkeyAccountAbi = parseAbi([
   "struct WebAuthnAuth { bytes32 r; bytes32 s; uint256 challengeIndex; uint256 typeIndex; bytes authenticatorData; string clientDataJSON; }",
   "function execute(address target, bytes data, uint256 deadline, WebAuthnAuth auth) returns (bytes)",
@@ -50,6 +64,10 @@ export interface ChainConfig {
   contributionLog: Address;
   passkeyFactory: Address;
   appId: bigint;
+  /** Only the backbone runs the shared request service; app servers leave these out. */
+  requestLog?: Address;
+  identity?: Address;
+  circles?: Address;
 }
 
 export class ChainClient {
@@ -122,6 +140,71 @@ export class ChainClient {
     const [event] = parseEventLogs({ abi: contributionLogAbi, logs: receipt.logs, eventName: "Anchored" });
     return { txHash: receipt.transactionHash, chainBatch: event.args.batch };
   }
+}
+
+export interface RequestAnchorer {
+  anchorRequests(root: Hex, windowStart: Date, windowEnd: Date, leaves: number): Promise<{ txHash: Hex; chainBatch: bigint }>;
+}
+
+/** Puts one request-batch fingerprint on-chain (RequestLog.anchor). */
+export async function anchorRequests(chain: ChainClient, root: Hex, windowStart: Date, windowEnd: Date, leaves: number) {
+  if (!chain.config.requestLog) throw new Error("S4_REQUEST_LOG is not set");
+  const hash = await chain.wallet.writeContract({
+    address: chain.config.requestLog,
+    abi: requestLogAbi,
+    functionName: "anchor",
+    args: [root, toSeconds(windowStart), toSeconds(windowEnd), leaves],
+  } as never);
+  const receipt = await chain.public.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw new Error(`transaction ${hash} failed`);
+  const [event] = parseEventLogs({ abi: requestLogAbi, logs: receipt.logs, eventName: "Anchored" });
+  return { txHash: receipt.transactionHash, chainBatch: event.args.batch };
+}
+
+/** Anchors every closed request batch that isn't on-chain yet, oldest first (stops at the first failure). */
+export async function anchorPendingRequests(db: Db, anchor: RequestAnchorer["anchorRequests"]): Promise<number> {
+  const { rows } = await db.query<{ id: number; root: Hex; window_start: Date; window_end: Date; leaf_count: number }>(
+    `SELECT id, root, window_start, window_end, leaf_count FROM request_batches WHERE tx_hash IS NULL ORDER BY id`,
+  );
+  let done = 0;
+  for (const b of rows) {
+    const { txHash, chainBatch } = await anchor(b.root, new Date(b.window_start), new Date(b.window_end), b.leaf_count);
+    await db.query(`UPDATE request_batches SET tx_hash = $1, chain_batch = $2 WHERE id = $3`, [txHash, chainBatch.toString(), b.id]);
+    done++;
+  }
+  return done;
+}
+
+/** Who is who, read from the chain: login person -> wallet -> on-chain person; circle members -> login people. */
+export function chainDirectory(db: Db, chain: ChainClient) {
+  const { identity, circles } = chain.config;
+  if (!identity || !circles) throw new Error("S4_IDENTITY and S4_CIRCLES are needed for the request service");
+  const read = chain.public.readContract.bind(chain.public) as (args: unknown) => Promise<unknown>;
+  const isMember = async (id: bigint) => {
+    if (id === 0n) return false;
+    const p = (await read({ address: identity, abi: identityAbi, functionName: "person", args: [id] })) as { member: boolean };
+    return p.member && !((await read({ address: identity, abi: identityAbi, functionName: "frozen", args: [id] })) as boolean);
+  };
+  return {
+    async personOf(loginId: string) {
+      const { rows } = await db.query<{ wallet: Address | null }>("SELECT wallet FROM people WHERE person_id = $1", [loginId]);
+      if (!rows[0]?.wallet) return undefined;
+      const id = (await read({ address: identity, abi: identityAbi, functionName: "idOf", args: [rows[0].wallet] })) as bigint;
+      return (await isMember(id)) ? id : undefined;
+    },
+    async members(circle: bigint) {
+      const ids = (await read({ address: circles, abi: circlesAbi, functionName: "membersOf", args: [circle] })) as bigint[];
+      const keys = await Promise.all(
+        ids.map(async (id) => ((await read({ address: identity, abi: identityAbi, functionName: "person", args: [id] })) as { key: Address }).key),
+      );
+      const { rows } = await db.query<{ person_id: string; wallet: string }>(
+        "SELECT person_id, lower(wallet) AS wallet FROM people WHERE lower(wallet) = ANY($1)",
+        [keys.map((k) => k.toLowerCase())],
+      );
+      const byWallet = new Map(rows.map((r) => [r.wallet, r.person_id]));
+      return ids.map((personId, i) => ({ personId, loginId: byWallet.get(keys[i].toLowerCase()) }));
+    },
+  };
 }
 
 /**

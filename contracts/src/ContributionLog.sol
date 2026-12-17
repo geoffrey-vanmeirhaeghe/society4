@@ -3,10 +3,17 @@ pragma solidity ^0.8.24;
 
 import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 import {Identity} from "./Identity.sol";
+import {Circles} from "./Circles.sol";
+import {RequestLog} from "./RequestLog.sol";
 
 /// @title Society4 contribution log
 /// @notice A record of who helped whom, built to scale to millions of people.
 ///
+///         - Every entry belongs to a request: the person helped asked for it (alone or as a group),
+///           or a rotation the circle agreed on asked for it. The request's fingerprint is part of
+///           the entry, and the request log must prove that the person helped asked for it
+///           (in a window that started before this entry's window ended). Help is only logged
+///           between people of the same circle; anything else never counts.
 ///         - App servers collect entries off-chain and put one fingerprint (a Merkle root) per
 ///           time window on-chain. Each entry can later be proven against that fingerprint.
 ///         - The person who was helped has 7 days to object. Silence counts as yes.
@@ -23,7 +30,15 @@ contract ContributionLog {
         Unknown, // not in this batch
         Waiting, // inside the 7-day window, no objection
         Confirmed, // window passed without an open objection
-        OnHold // someone objected
+        OnHold, // someone objected
+        NotInCircle, // helper or helped was never in this circle: never counts
+        NoRequest // the person helped is not proven to have asked: never counts
+    }
+
+    /// @notice Where to find the request an entry answers: a request-log batch and the proof.
+    struct RequestRef {
+        uint256 batch;
+        bytes32[] proof;
     }
 
     struct App {
@@ -42,16 +57,19 @@ contract ContributionLog {
         uint32 entries;
     }
 
-    /// @notice One entry: in `circle`, person `helper` helped person `helped`.
-    ///         `details` is the fingerprint of the off-chain record (what, when, how long).
+    /// @notice One entry: in `circle`, person `helper` helped person `helped`, answering `request`.
+    ///         `request` and `details` are fingerprints of off-chain records.
     struct Entry {
         uint256 circle;
         uint256 helper;
         uint256 helped;
+        bytes32 request;
         bytes32 details;
     }
 
     Identity public immutable identity;
+    Circles public immutable circles;
+    RequestLog public immutable requests;
 
     uint256 public appCount;
     mapping(uint256 => App) private _apps;
@@ -85,8 +103,10 @@ contract ContributionLog {
     error AlreadyObjected();
     error NoObjection();
 
-    constructor(Identity identity_) {
+    constructor(Identity identity_, Circles circles_, RequestLog requests_) {
         identity = identity_;
+        circles = circles_;
+        requests = requests_;
     }
 
     // ---------------------------------------------------------------- app teams
@@ -168,9 +188,17 @@ contract ContributionLog {
     // ---------------------------------------------------------------- views
 
     /// @notice Where an entry stands.
-    function status(uint256 batch, Entry calldata entry, bytes32[] calldata proof) external view returns (Status) {
+    function status(uint256 batch, Entry calldata entry, bytes32[] calldata proof, RequestRef calldata request)
+        external
+        view
+        returns (Status)
+    {
         Batch storage b = _batches[batch];
         if (b.root == 0 || !MerkleProof.verifyCalldata(proof, b.root, leaf(entry))) return Status.Unknown;
+        if (!circles.wasMember(entry.circle, entry.helper) || !circles.wasMember(entry.circle, entry.helped)) {
+            return Status.NotInCircle;
+        }
+        if (!_asked(b, entry, request)) return Status.NoRequest;
         if (objectionReason[entryKey(batch, entry)] != 0) return Status.OnHold;
         if (block.timestamp < b.anchoredAt + OBJECTION_WINDOW) return Status.Waiting;
         return Status.Confirmed;
@@ -179,7 +207,9 @@ contract ContributionLog {
     /// @notice The leaf an app server puts in its Merkle tree for an entry
     ///         (OpenZeppelin standard tree: double-hashed, so leaves can't pose as inner nodes).
     function leaf(Entry calldata entry) public pure returns (bytes32) {
-        return keccak256(bytes.concat(keccak256(abi.encode(entry.circle, entry.helper, entry.helped, entry.details))));
+        return keccak256(
+            bytes.concat(keccak256(abi.encode(entry.circle, entry.helper, entry.helped, entry.request, entry.details)))
+        );
     }
 
     function entryKey(uint256 batch, Entry calldata entry) public pure returns (bytes32) {
@@ -200,6 +230,12 @@ contract ContributionLog {
         bytes32 root = _batches[batch].root;
         if (root == 0 || !MerkleProof.verifyCalldata(proof, root, leaf(entry))) revert NotInBatch();
         return entryKey(batch, entry);
+    }
+
+    function _asked(Batch storage b, Entry calldata entry, RequestRef calldata request) private view returns (bool) {
+        if (!requests.contains(request.batch, entry.circle, entry.helped, entry.request, request.proof)) return false;
+        // The request must have existed before the help was logged.
+        return requests.batchInfo(request.batch).windowStart < b.windowEnd;
     }
 
     function _member() private view returns (uint256 me) {

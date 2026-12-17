@@ -17,7 +17,12 @@ export function personVerifier(issuer: string, keys?: JWTVerifyGetKey): PersonVe
   };
 }
 
-export function peopleRoutes(app: FastifyInstance, db: Db, verify: PersonVerifier) {
+/** Routes that need a logged-in person. `who(req)` gives their login id. */
+export function withLogin(
+  app: FastifyInstance,
+  verify: PersonVerifier,
+  routes: (scope: FastifyInstance, who: (req: FastifyRequest) => string) => void,
+) {
   app.register(async (scope) => {
     scope.decorateRequest("personId", "");
     scope.addHook("preHandler", async (req, reply) => {
@@ -29,7 +34,12 @@ export function peopleRoutes(app: FastifyInstance, db: Db, verify: PersonVerifie
         return reply.code(401).send({ error: "log in with Society4" });
       }
     });
-    const who = (req: FastifyRequest) => (req as FastifyRequest & { personId: string }).personId;
+    routes(scope, (req) => (req as FastifyRequest & { personId: string }).personId);
+  });
+}
+
+export function peopleRoutes(app: FastifyInstance, db: Db, verify: PersonVerifier) {
+  withLogin(app, verify, (scope, who) => {
 
     /** Register this phone or browser for push. */
     scope.post<{ Body: { kind?: string; address?: string; keys?: { p256dh?: string; auth?: string } } }>("/me/devices", async (req, reply) => {

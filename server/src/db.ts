@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS entries (
   circle_id     NUMERIC(78) NOT NULL,
   helper_id     NUMERIC(78) NOT NULL,
   helped_id     NUMERIC(78) NOT NULL,
+  request_hash  TEXT NOT NULL,
   details_enc   TEXT NOT NULL,
   details_hash  TEXT NOT NULL,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -124,6 +125,81 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 
 CREATE INDEX IF NOT EXISTS notifications_due ON notifications (next_at) WHERE sent_at IS NULL AND gave_up_at IS NULL;
+
+-- The shared request service. Every contribution starts from a request: one person asks, several
+-- ask together, or a rotation the circle agreed on asks on their behalf. Details are encrypted,
+-- only a salted fingerprint goes on-chain, one leaf per person who asked.
+CREATE TABLE IF NOT EXISTS request_batches (
+  id            SERIAL PRIMARY KEY,
+  window_start  TIMESTAMPTZ NOT NULL,
+  window_end    TIMESTAMPTZ NOT NULL,
+  root          TEXT NOT NULL,
+  leaf_count    INTEGER NOT NULL,
+  tree          JSONB NOT NULL,
+  chain_batch   BIGINT,
+  tx_hash       TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS schedules (
+  id            BIGSERIAL PRIMARY KEY,
+  circle_id     NUMERIC(78) NOT NULL,
+  details_enc   TEXT NOT NULL,
+  members       JSONB NOT NULL,         -- rotation order: [{ loginId, personId }]
+  every_days    INTEGER NOT NULL,
+  next_at       TIMESTAMPTZ NOT NULL,
+  next_turn     INTEGER NOT NULL DEFAULT 0,
+  state         TEXT NOT NULL DEFAULT 'waiting', -- waiting (for everyone's yes), active, stopped
+  created_by    TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS schedule_agreements (
+  schedule_id   BIGINT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+  login_id      TEXT NOT NULL,
+  PRIMARY KEY (schedule_id, login_id)
+);
+
+CREATE TABLE IF NOT EXISTS requests (
+  id             BIGSERIAL PRIMARY KEY,
+  circle_id      NUMERIC(78) NOT NULL,
+  fingerprint    TEXT NOT NULL UNIQUE,
+  details_enc    TEXT NOT NULL,
+  helpers_needed INTEGER NOT NULL DEFAULT 1,
+  state          TEXT NOT NULL DEFAULT 'open', -- open, full, done, cancelled
+  schedule_id    BIGINT REFERENCES schedules(id) ON DELETE SET NULL,
+  created_by     TEXT NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS request_askers (
+  request_id    BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  login_id      TEXT NOT NULL,
+  person_id     NUMERIC(78) NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  batch_id      INTEGER REFERENCES request_batches(id),
+  leaf_index    INTEGER,
+  PRIMARY KEY (request_id, login_id)
+);
+
+CREATE INDEX IF NOT EXISTS request_askers_unbatched ON request_askers (created_at) WHERE batch_id IS NULL;
+
+CREATE TABLE IF NOT EXISTS request_helpers (
+  request_id    BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  login_id      TEXT NOT NULL,
+  person_id     NUMERIC(78) NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  done_at       TIMESTAMPTZ,
+  PRIMARY KEY (request_id, login_id)
+);
+
+-- "I did it" challenges handed to a helper's phone. Each can be signed once, within 10 minutes.
+CREATE TABLE IF NOT EXISTS done_challenges (
+  challenge     TEXT PRIMARY KEY,
+  request_id    BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  login_id      TEXT NOT NULL,
+  expires_at    TIMESTAMPTZ NOT NULL
+);
 
 -- Login messages already handled, so a repeated message does nothing.
 CREATE TABLE IF NOT EXISTS login_events (

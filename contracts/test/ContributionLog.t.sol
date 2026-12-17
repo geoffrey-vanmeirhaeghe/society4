@@ -4,10 +4,16 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {Identity} from "../src/Identity.sol";
 import {ContributionLog} from "../src/ContributionLog.sol";
+import {Circles} from "../src/Circles.sol";
+import {RequestLog} from "../src/RequestLog.sol";
 
 contract ContributionLogTest is Test {
     Identity id;
     ContributionLog clog;
+    Circles circles;
+    RequestLog rlog;
+    address requestServer = makeAddr("requestService");
+    uint256 requestBatch;
     address admin = makeAddr("admin");
     address server = makeAddr("daycareServer");
 
@@ -15,13 +21,16 @@ contract ContributionLogTest is Test {
     address bob = makeAddr("bob"); // helper
     address carol = makeAddr("carol"); // helped
     address dave = makeAddr("dave");
+    address erin = makeAddr("erin"); // in Society4, but not in the daycare circle
 
     uint256 a;
     uint256 b;
     uint256 c;
     uint256 d;
+    uint256 e;
     uint256 app;
     uint256 constant CIRCLE = 1;
+    bytes32 constant ROTATION = keccak256("daycare rotation, week 51");
 
     ContributionLog.Entry[4] entries;
     bytes32[4] leaves;
@@ -29,22 +38,42 @@ contract ContributionLogTest is Test {
     function setUp() public {
         vm.warp(30 days);
         id = new Identity(admin);
-        clog = new ContributionLog(id);
+        circles = new Circles(id);
+        rlog = new RequestLog(id, requestServer);
+        clog = new ContributionLog(id, circles, rlog);
         vm.startPrank(admin);
         a = id.addFounder(alice);
         b = id.addFounder(bob);
         c = id.addFounder(carol);
         d = id.addFounder(dave);
+        e = id.addFounder(erin);
         vm.stopPrank();
+
+        // Bob, Carol and Dave form the daycare circle.
+        vm.prank(bob);
+        circles.create(keccak256("daycare agreement"));
+        vm.prank(bob);
+        circles.invite(CIRCLE, c);
+        vm.prank(bob);
+        circles.invite(CIRCLE, d);
+        vm.prank(carol);
+        circles.accept(CIRCLE);
+        vm.prank(dave);
+        circles.accept(CIRCLE);
 
         vm.prank(alice);
         app = clog.registerApp(server);
 
+        // The rotation asked for help on behalf of Carol and Dave (one leaf each), before any help was logged.
+        bytes32 asked = _hash(rlog.leaf(CIRCLE, c, ROTATION), rlog.leaf(CIRCLE, d, ROTATION));
+        vm.prank(requestServer);
+        requestBatch = rlog.anchor(asked, 12 hours, 1 days, 2);
+
         // Four afternoons of daycare: Bob looked after Carol's kids twice, and Dave's twice.
-        entries[0] = ContributionLog.Entry(CIRCLE, b, c, keccak256("mon 14-18"));
-        entries[1] = ContributionLog.Entry(CIRCLE, b, c, keccak256("wed 14-18"));
-        entries[2] = ContributionLog.Entry(CIRCLE, b, d, keccak256("thu 14-18"));
-        entries[3] = ContributionLog.Entry(CIRCLE, b, d, keccak256("fri 14-18"));
+        entries[0] = ContributionLog.Entry(CIRCLE, b, c, ROTATION, keccak256("mon 14-18"));
+        entries[1] = ContributionLog.Entry(CIRCLE, b, c, ROTATION, keccak256("wed 14-18"));
+        entries[2] = ContributionLog.Entry(CIRCLE, b, d, ROTATION, keccak256("thu 14-18"));
+        entries[3] = ContributionLog.Entry(CIRCLE, b, d, ROTATION, keccak256("fri 14-18"));
         for (uint256 i = 0; i < 4; i++) {
             leaves[i] = clog.leaf(entries[i]);
         }
@@ -55,7 +84,10 @@ contract ContributionLogTest is Test {
     function test_oneFingerprintCoversManyEntries() public {
         uint256 batch = _anchor();
         for (uint256 i = 0; i < 4; i++) {
-            assertEq(uint8(clog.status(batch, entries[i], _proof(i))), uint8(ContributionLog.Status.Waiting));
+            assertEq(
+                uint8(clog.status(batch, entries[i], _proof(i), _req(entries[i]))),
+                uint8(ContributionLog.Status.Waiting)
+            );
         }
     }
 
@@ -78,10 +110,88 @@ contract ContributionLogTest is Test {
         clog.anchor(app, _root(), 1 days, uint64(block.timestamp + 1), 4);
     }
 
+    function test_helpForSomeoneOutsideTheCircleNeverCounts() public {
+        // A dishonest server slips in an entry for Erin, who isn't in the circle.
+        entries[3] = ContributionLog.Entry(CIRCLE, b, e, keccak256("no such request"), keccak256("sat 14-18"));
+        leaves[3] = clog.leaf(entries[3]);
+        uint256 batch = _anchor();
+        vm.warp(block.timestamp + 30 days);
+        assertEq(
+            uint8(clog.status(batch, entries[3], _proof(3), _req(entries[3]))),
+            uint8(ContributionLog.Status.NotInCircle)
+        );
+    }
+
+    // ------------------------------------------------------------ requests
+
+    function test_helpNobodyAskedForNeverCounts() public {
+        // Bob logs help for Carol that she never asked for. The circle is right, but there is no request.
+        entries[1] = ContributionLog.Entry(CIRCLE, b, c, keccak256("nobody asked"), keccak256("wed 14-18"));
+        leaves[1] = clog.leaf(entries[1]);
+        uint256 batch = _anchor();
+        vm.warp(block.timestamp + 30 days);
+        assertEq(
+            uint8(clog.status(batch, entries[1], _proof(1), _req(entries[1]))), uint8(ContributionLog.Status.NoRequest)
+        );
+        // The entries that do answer a request still count.
+        assertEq(
+            uint8(clog.status(batch, entries[0], _proof(0), _req(entries[0]))), uint8(ContributionLog.Status.Confirmed)
+        );
+    }
+
+    function test_theRequestMustBeFromThePersonHelped() public {
+        uint256 batch = _anchor();
+        // Show Dave's request as if it were Carol's: refused.
+        ContributionLog.RequestRef memory wrong = _req(entries[2]);
+        assertEq(uint8(clog.status(batch, entries[0], _proof(0), wrong)), uint8(ContributionLog.Status.NoRequest));
+    }
+
+    function test_aRequestMadeAfterTheHelpDoesNotCount() public {
+        bytes32 late = keccak256("asked afterwards");
+        entries[1] = ContributionLog.Entry(CIRCLE, b, c, late, keccak256("wed 14-18"));
+        leaves[1] = clog.leaf(entries[1]);
+        uint256 batch = _anchor(); // help logged between day 1 and day 2
+        vm.warp(block.timestamp + 1 days);
+        bytes32 lateLeaf = rlog.leaf(CIRCLE, c, late);
+        vm.prank(requestServer);
+        uint256 lateBatch = rlog.anchor(lateLeaf, 2 days, 3 days, 1); // asked on day 2
+        ContributionLog.RequestRef memory r = ContributionLog.RequestRef(lateBatch, new bytes32[](0));
+        assertEq(uint8(clog.status(batch, entries[1], _proof(1), r)), uint8(ContributionLog.Status.NoRequest));
+    }
+
+    function test_onlyTheRequestServiceAnchorsRequests() public {
+        vm.prank(bob);
+        vm.expectRevert(RequestLog.NotServer.selector);
+        rlog.anchor(keccak256("x"), 1 days, 2 days, 1);
+    }
+
+    function test_requestWindowsCannotOverlap() public {
+        vm.prank(requestServer);
+        vm.expectRevert(RequestLog.BadWindow.selector);
+        rlog.anchor(keccak256("x"), 18 hours, 2 days, 1);
+    }
+
+    function test_onlyTheCoreTeamMovesTheRequestService() public {
+        address next = makeAddr("newRequestService");
+        vm.prank(bob);
+        vm.expectRevert(RequestLog.NotAdmin.selector);
+        rlog.setServer(next);
+        vm.prank(admin);
+        rlog.setServer(next);
+        assertEq(rlog.server(), next);
+    }
+
+    function test_entryIsTiedToItsRequest() public {
+        uint256 batch = _anchor();
+        ContributionLog.Entry memory other = entries[0];
+        other.request = keccak256("a different request");
+        assertEq(uint8(clog.status(batch, other, _proof(0), _req(other))), uint8(ContributionLog.Status.Unknown));
+    }
+
     function test_madeUpEntryIsNotInBatch() public {
         uint256 batch = _anchor();
-        ContributionLog.Entry memory fake = ContributionLog.Entry(CIRCLE, b, c, keccak256("sat 14-18"));
-        assertEq(uint8(clog.status(batch, fake, _proof(0))), uint8(ContributionLog.Status.Unknown));
+        ContributionLog.Entry memory fake = ContributionLog.Entry(CIRCLE, b, c, ROTATION, keccak256("sat 14-18"));
+        assertEq(uint8(clog.status(batch, fake, _proof(0), _req(fake))), uint8(ContributionLog.Status.Unknown));
     }
 
     // ------------------------------------------------------------ silence is yes
@@ -89,7 +199,9 @@ contract ContributionLogTest is Test {
     function test_silenceConfirmsAfter7Days() public {
         uint256 batch = _anchor();
         vm.warp(block.timestamp + 7 days);
-        assertEq(uint8(clog.status(batch, entries[0], _proof(0))), uint8(ContributionLog.Status.Confirmed));
+        assertEq(
+            uint8(clog.status(batch, entries[0], _proof(0), _req(entries[0]))), uint8(ContributionLog.Status.Confirmed)
+        );
     }
 
     // ------------------------------------------------------------ objections
@@ -100,8 +212,12 @@ contract ContributionLogTest is Test {
         clog.object(batch, entries[0], _proof(0), keccak256("Bob wasn't there on Monday"));
 
         vm.warp(block.timestamp + 30 days);
-        assertEq(uint8(clog.status(batch, entries[0], _proof(0))), uint8(ContributionLog.Status.OnHold));
-        assertEq(uint8(clog.status(batch, entries[1], _proof(1))), uint8(ContributionLog.Status.Confirmed));
+        assertEq(
+            uint8(clog.status(batch, entries[0], _proof(0), _req(entries[0]))), uint8(ContributionLog.Status.OnHold)
+        );
+        assertEq(
+            uint8(clog.status(batch, entries[1], _proof(1), _req(entries[1]))), uint8(ContributionLog.Status.Confirmed)
+        );
     }
 
     function test_objectionNeedsReason() public {
@@ -165,7 +281,9 @@ contract ContributionLogTest is Test {
         clog.withdrawObjection(batch, entries[0], _proof(0));
 
         vm.warp(block.timestamp + 7 days);
-        assertEq(uint8(clog.status(batch, entries[0], _proof(0))), uint8(ContributionLog.Status.Confirmed));
+        assertEq(
+            uint8(clog.status(batch, entries[0], _proof(0), _req(entries[0]))), uint8(ContributionLog.Status.Confirmed)
+        );
         assertEq(clog.objectionCount(app, CIRCLE, b), 0);
     }
 
@@ -174,6 +292,13 @@ contract ContributionLogTest is Test {
     function _anchor() internal returns (uint256 batch) {
         vm.prank(server);
         batch = clog.anchor(app, _root(), 1 days, 2 days, 4);
+    }
+
+    /// @dev Where the request of an entry is: Carol's or Dave's leaf in the request batch.
+    function _req(ContributionLog.Entry memory entry) internal view returns (ContributionLog.RequestRef memory r) {
+        r.batch = requestBatch;
+        r.proof = new bytes32[](1);
+        r.proof[0] = entry.helped == c ? rlog.leaf(CIRCLE, d, ROTATION) : rlog.leaf(CIRCLE, c, ROTATION);
     }
 
     function _root() internal view returns (bytes32) {

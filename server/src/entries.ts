@@ -10,6 +10,8 @@ export interface NewEntry {
   circle: bigint;
   helper: bigint;
   helped: bigint;
+  /** Fingerprint of the request this help answers. */
+  request: `0x${string}`;
   details: Record<string, unknown>;
 }
 
@@ -18,6 +20,7 @@ export interface StoredEntry {
   circle: bigint;
   helper: bigint;
   helped: bigint;
+  request: `0x${string}`;
   details: Record<string, unknown>;
   detailsHash: `0x${string}`;
   batchId: number | null;
@@ -39,9 +42,16 @@ export async function addEntry(db: Db, key: Buffer, entry: NewEntry): Promise<St
   const hash = detailsHash(salt, entry.details);
   const sealed: Sealed = { salt, details: entry.details };
   const { rows } = await db.query<{ id: number }>(
-    `INSERT INTO entries (circle_id, helper_id, helped_id, details_enc, details_hash)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [entry.circle.toString(), entry.helper.toString(), entry.helped.toString(), encrypt(key, JSON.stringify(sealed)), hash],
+    `INSERT INTO entries (circle_id, helper_id, helped_id, request_hash, details_enc, details_hash)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [
+      entry.circle.toString(),
+      entry.helper.toString(),
+      entry.helped.toString(),
+      entry.request,
+      encrypt(key, JSON.stringify(sealed)),
+      hash,
+    ],
   );
   return { id: rows[0].id, ...entry, detailsHash: hash, batchId: null };
 }
@@ -51,6 +61,7 @@ interface EntryRow {
   circle_id: string;
   helper_id: string;
   helped_id: string;
+  request_hash: string;
   details_enc: string;
   details_hash: string;
   batch_id: number | null;
@@ -66,6 +77,7 @@ export async function getEntry(db: Db, key: Buffer, id: number): Promise<StoredE
     circle: BigInt(row.circle_id),
     helper: BigInt(row.helper_id),
     helped: BigInt(row.helped_id),
+    request: row.request_hash as `0x${string}`,
     details: sealed.details,
     detailsHash: row.details_hash as `0x${string}`,
     batchId: row.batch_id,
