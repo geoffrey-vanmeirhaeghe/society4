@@ -8,6 +8,8 @@ import { anchorPending, ChainClient } from "./chain.js";
 import { loadKey } from "./crypto.js";
 import { fromPool, migrate } from "./db.js";
 import { createPendingWallets, keycloakAdmin } from "./login-events.js";
+import { checkSubscribers, deliverDue, signer } from "./events.js";
+import { readFileSync } from "node:fs";
 
 const env = process.env;
 const BATCH_EVERY_MS = Number(env.S4_BATCH_EVERY_MS ?? 60 * 60 * 1000);
@@ -58,11 +60,33 @@ async function main() {
     }
   };
 
+  // The shared event channel (backbone only): S4_EVENT_SUBSCRIBERS points to a JSON list of apps.
+  const subscribers = env.S4_EVENT_SUBSCRIBERS
+    ? checkSubscribers(JSON.parse(readFileSync(env.S4_EVENT_SUBSCRIBERS, "utf8")), { production: env.NODE_ENV === "production" })
+    : [];
+  if (subscribers.length && !env.S4_EVENTS_SIGNING_KEY) throw new Error("S4_EVENTS_SIGNING_KEY is needed to send events");
+  const eventKey = subscribers.length || loginSecret ? signer(env.S4_EVENTS_SIGNING_KEY) : undefined;
+  let delivering = false;
+  if (eventKey && subscribers.length) {
+    setInterval(async () => {
+      if (delivering) return;
+      delivering = true;
+      try {
+        await deliverDue(db, subscribers, eventKey);
+      } catch (err) {
+        app.log.error(err, "event delivery failed; will retry");
+      } finally {
+        delivering = false;
+      }
+    }, 15_000);
+  }
+
   const app = buildApi({
     chain,
     allowedTargets,
     logger: true,
     loginEvents: loginSecret ? { db, secret: loginSecret, onRecorded: () => void makeWallets() } : undefined,
+    events: eventKey ? { subscribers, signer: eventKey } : undefined,
   });
   if (loginSecret) setInterval(() => void makeWallets(), 60_000);
 

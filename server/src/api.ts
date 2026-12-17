@@ -5,6 +5,7 @@ import { isAddress, isHex, type Address, type Hex } from "viem";
 import type { ChainClient, WebAuthnAuth } from "./chain.js";
 import type { Db } from "./db.js";
 import { parseEvent, recordEvent, verifySignature } from "./login-events.js";
+import type { Signer, Subscriber } from "./events.js";
 
 export interface ApiDeps {
   chain?: Pick<ChainClient, "createWallet" | "challengeFor" | "relay">;
@@ -13,6 +14,8 @@ export interface ApiDeps {
   logger?: boolean;
   /** Messages from the Society4 login. Only for the backbone's own server; leave out in app servers. */
   loginEvents?: { db: Db; secret: string; onRecorded?: () => void };
+  /** The shared event channel (backbone only): who listens, and the key that signs messages. */
+  events?: { subscribers: Subscriber[]; signer: Signer };
 }
 
 const hex32 = (v: unknown): v is Hex => isHex(v) && v.length === 66;
@@ -22,6 +25,12 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   const allowed = new Set(deps.allowedTargets.map((a) => a.toLowerCase()));
 
   app.get("/health", async () => ({ ok: true }));
+
+  if (deps.events) {
+    const { signer } = deps.events;
+    /** Apps check event signatures with this key. */
+    app.get("/events/public-key", async () => ({ keys: [signer.publicJwk()] }));
+  }
 
   if (deps.loginEvents) {
     const { db, secret, onRecorded } = deps.loginEvents;
@@ -43,7 +52,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
         }
         const event = parseEvent(json);
         if (!event) return reply.code(400).send({ error: "unknown event" });
-        if (await recordEvent(db, event)) onRecorded?.();
+        if (await recordEvent(db, event, deps.events?.subscribers)) onRecorded?.();
         return reply.code(204).send();
       });
     });

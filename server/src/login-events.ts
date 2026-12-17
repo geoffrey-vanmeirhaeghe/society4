@@ -11,6 +11,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Address, Hex } from "viem";
 import type { Db } from "./db.js";
+import { insertEvent, type Subscriber } from "./events.js";
 
 export const MAX_AGE_SECONDS = 300;
 
@@ -60,7 +61,7 @@ export function parseEvent(raw: unknown): LoginEvent | undefined {
  * Records one event. Returns false if it was already handled (the login may send a message twice).
  * Nothing slow happens here: wallets are made afterwards by `createPendingWallets`.
  */
-export async function recordEvent(db: Db, event: LoginEvent): Promise<boolean> {
+export async function recordEvent(db: Db, event: LoginEvent, subscribers: Subscriber[] = []): Promise<boolean> {
   return db.transaction(async (tx) => {
     const fresh = await tx.query("INSERT INTO login_events (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id", [event.id]);
     if (!fresh.rows.length) return false;
@@ -80,6 +81,8 @@ export async function recordEvent(db: Db, event: LoginEvent): Promise<boolean> {
       case "person.deleted":
         // Forget the person here. Their on-chain wallet stays (it holds no personal data).
         await tx.query("DELETE FROM people WHERE person_id = $1", [event.personId]);
+        // Tell every app, so they forget the person too.
+        await insertEvent(tx, subscribers, "person.deleted", { personId: event.personId });
         break;
     }
     return true;

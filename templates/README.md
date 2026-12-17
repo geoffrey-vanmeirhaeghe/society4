@@ -54,5 +54,8 @@ with, must:
 8. **Be open source** under EUPL-1.2, with DCO sign-off on every commit.
 9. **Connect the same way.** Talk to the backbone contracts and services through the same APIs
    the templates use.
+10. **Forget people who leave.** Listen for the backbone's `person.deleted` event at
+   `POST /society4/events` (the server template does this in `src/events.ts`) and delete or anonymise
+   what you hold about that person within 30 days.
 
 The templates are the easiest way to meet these rules. They are a starting point, not a cage.

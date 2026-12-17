@@ -9,6 +9,8 @@ export interface Config {
   issuer: string;
   /** This app's client id at the Society4 login. Tokens for other apps are refused. */
   audience: string;
+  /** The Society4 backbone, which sends events such as "person deleted". Optional during development. */
+  backboneUrl?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -19,5 +21,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: env.HOST ?? "0.0.0.0",
     issuer: env.SOCIETY4_ISSUER!.replace(/\/$/, ""),
     audience: env.SOCIETY4_AUDIENCE!,
+    backboneUrl: env.SOCIETY4_BACKBONE_URL || undefined,
   };
 }
