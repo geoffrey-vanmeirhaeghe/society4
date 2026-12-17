@@ -96,6 +96,35 @@ CREATE TABLE IF NOT EXISTS deliveries (
 
 CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries (next_at) WHERE delivered_at IS NULL AND gave_up_at IS NULL;
 
+-- Notifications. The backbone stores no email addresses: it asks the login when an email must go out.
+CREATE TABLE IF NOT EXISTS devices (
+  id            BIGSERIAL PRIMARY KEY,
+  person_id     TEXT NOT NULL,
+  kind          TEXT NOT NULL,          -- 'web' (Web Push) or 'expo' (iOS/Android via Expo)
+  address       TEXT NOT NULL UNIQUE,   -- push endpoint or Expo push token
+  keys          JSONB,                  -- Web Push encryption keys
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS notification_prefs (
+  person_id     TEXT PRIMARY KEY,
+  prefs         JSONB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id            BIGSERIAL PRIMARY KEY,
+  person_id     TEXT NOT NULL,
+  topic         TEXT NOT NULL,
+  channel       TEXT NOT NULL,          -- 'push' or 'email'
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  next_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sent_at       TIMESTAMPTZ,
+  gave_up_at    TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS notifications_due ON notifications (next_at) WHERE sent_at IS NULL AND gave_up_at IS NULL;
+
 -- Login messages already handled, so a repeated message does nothing.
 CREATE TABLE IF NOT EXISTS login_events (
   id            TEXT PRIMARY KEY,
