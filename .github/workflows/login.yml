@@ -4,9 +4,9 @@ name: login
 on:
   push:
     branches: [main]
-    paths: ["login/**", "server/src/login-events.ts", ".github/workflows/login.yml"]
+    paths: ["login/**", "server/src/login-admin.ts", ".github/workflows/login.yml"]
   pull_request:
-    paths: ["login/**", "server/src/login-events.ts", ".github/workflows/login.yml"]
+    paths: ["login/**", "server/src/login-admin.ts", ".github/workflows/login.yml"]
 
 permissions:
   contents: read
