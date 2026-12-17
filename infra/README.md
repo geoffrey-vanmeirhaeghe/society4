@@ -63,14 +63,13 @@ docker compose -f compose.prod.yml --env-file .env run --rm login-apply
 
 ## The login's admin console
 
-It is closed to the internet. Open it through an SSH tunnel:
+It is closed to the internet. Open it through an SSH tunnel from your computer:
 
 ```sh
-ssh -L 8080:localhost:8080 root@<ipv4> 'docker compose -f /opt/society4/infra/compose.prod.yml exec -T login true; sleep infinity' &
+ssh -L 8080:127.0.0.1:8080 root@<ipv4>
 ```
 
-Simpler: `docker compose -f compose.prod.yml --env-file .env exec login /opt/keycloak/bin/kcadm.sh ...` on the server.
-The admin password is `LOGIN_ADMIN_PASSWORD` in `.env`.
+Then browse to http://localhost:8080/admin. The admin password is `LOGIN_ADMIN_PASSWORD` in `.env`.
 
 ## Backups
 

@@ -62,6 +62,8 @@ services:
       KC_SPI_EVENTS_LISTENER__SOCIETY4__URL: http://server:3000/login-events
       KC_SPI_EVENTS_LISTENER__SOCIETY4__SECRET: ${S4_LOGIN_EVENTS_SECRET:?}
       JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=40
+    ports:
+      - "127.0.0.1:8080:8080" # only on the server itself, for the admin console over an SSH tunnel
     depends_on:
       db:
         condition: service_healthy
