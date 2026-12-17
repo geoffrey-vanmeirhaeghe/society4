@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: EUPL-1.2
+# The whole Society4 backbone on your own computer, connected: a local chain with the contracts,
+# the login (passkeys), and the backbone server. Start it with ./start.sh (see README.md).
+# Everything here is for your computer only: the keys and passwords below are public test values.
+name: society4-dev
+
+services:
+  # A local chain (anvil). Its state is kept between restarts.
+  chain:
+    image: ghcr.io/foundry-rs/foundry:stable
+    entrypoint: ["anvil", "--host", "0.0.0.0", "--chain-id", "31337", "--state", "/data/anvil.json", "--state-interval", "10"]
+    ports:
+      - "8545:8545"
+    volumes:
+      - chain-data:/data
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 2s
+      retries: 30
+
+  # Deploys the contracts (again only if they changed) and writes their addresses for the backbone.
+  deploy:
+    image: ghcr.io/foundry-rs/foundry:stable
+    entrypoint: ["sh", "/dev-setup/deploy.sh"]
+    user: root
+    working_dir: /contracts
+    volumes:
+      - ../contracts:/contracts
+      - ./deploy.sh:/dev-setup/deploy.sh:ro
+      - shared:/shared
+    depends_on:
+      chain:
+        condition: service_healthy
+
+  login-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak
+      POSTGRES_DB: keycloak
+    volumes:
+      - login-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 3s
+      retries: 20
+
+  login:
+    build: ../login
+    image: society4-login:local
+    command: ["start-dev"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://login-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
+      KC_HEALTH_ENABLED: "true"
+      # People use http://localhost:8080; the backbone talks to it inside Docker.
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_SPI_EVENTS_LISTENER__SOCIETY4__URL: http://backbone:3000/login-events
+      KC_SPI_EVENTS_LISTENER__SOCIETY4__SECRET: dev-only-login-events-secret-0123456789
+    ports:
+      - "8080:8080"
+    depends_on:
+      login-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      retries: 60
+
+  # Puts the realm, texts, the dev app (my-app) and the backbone's account in place.
+  login-apply:
+    image: node:22-alpine
+    working_dir: /login
+    command: ["node", "apply.mjs"]
+    environment:
+      KEYCLOAK_URL: http://login:8080
+      KEYCLOAK_ADMIN_USER: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      SOCIETY4_BACKBONE_CLIENT_SECRET: dev-only-backbone-client-secret-0123456789
+    volumes:
+      - ../login:/login:ro
+    depends_on:
+      login:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: society4
+      POSTGRES_PASSWORD: society4
+      POSTGRES_DB: society4
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U society4"]
+      interval: 3s
+      retries: 20
+
+  backbone:
+    build: ../server
+    image: society4-server:local
+    # Reads the contract addresses the deploy step wrote, then starts.
+    entrypoint: ["sh", "-c", "set -a && . /shared/chain.env && set +a && exec node dist/main.js"]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://society4:society4@db:5432/society4
+      S4_DATA_KEY: ZGV2LW9ubHktZGF0YS1rZXktMzItYnl0ZXMtbG9uZyE= # public test value
+      S4_RPC_URL: http://chain:8545
+      # anvil's second well-known test account: pays the (pretend) fees
+      S4_SERVER_KEY: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
+      S4_LOGIN_URL: http://login:8080
+      S4_LOGIN_ISSUER: http://localhost:8080/realms/society4
+      S4_LOGIN_EVENTS_SECRET: dev-only-login-events-secret-0123456789
+      S4_LOGIN_CLIENT_SECRET: dev-only-backbone-client-secret-0123456789
+      S4_PASSKEY_ORIGINS: http://localhost:3000
+      S4_PASSKEY_RP_ID: localhost
+      S4_BATCH_EVERY_MS: "60000"
+    ports:
+      - "4100:3000"
+    volumes:
+      - shared:/shared:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      deploy:
+        condition: service_completed_successfully
+      login-apply:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      retries: 40
+
+volumes:
+  chain-data:
+  login-db:
+  db-data:
+  shared:

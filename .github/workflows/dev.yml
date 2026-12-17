@@ -1,0 +1,39 @@
+name: local dev setup
+
+on:
+  pull_request:
+    paths:
+      - dev/**
+      - login/**
+      - server/**
+      - contracts/**
+      - .github/workflows/dev.yml
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Start the local backbone (chain, contracts, login, backbone)
+        working-directory: dev
+        run: docker compose up -d --build --wait chain login backbone
+      - name: Check it's all connected
+        run: |
+          set -e
+          curl -sf localhost:4100/health | grep -q '"ok":true'
+          curl -sf localhost:4100/events/public-key | grep -q '"keys"'
+          curl -sf localhost:8080/realms/society4/.well-known/openid-configuration | grep -q '"issuer":"http://localhost:8080/realms/society4"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:4100/me/notifications)" = 401
+          docker compose -f dev/compose.yml exec -T backbone sh -c 'grep -q S4_REQUEST_LOG=0x /shared/chain.env'
+      - name: A second start changes nothing and still works
+        working-directory: dev
+        run: |
+          docker compose restart deploy
+          docker compose up -d --wait chain login backbone
+          curl -sf localhost:4100/health
+      - name: Logs
+        if: failure()
+        working-directory: dev
+        run: docker compose logs --tail 200
