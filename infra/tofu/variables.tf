@@ -11,8 +11,8 @@ variable "allowed_locations" {
     Where this instance may run. This is an instance setting: the Belgian instance requires the EU.
     A fork for another region sets its own list here (for example ["ash", "hil"] for the US).
   EOT
-  type    = list(string)
-  default = ["fsn1", "nbg1", "hel1"] # Hetzner's EU locations
+  type        = list(string)
+  default     = ["fsn1", "nbg1", "hel1"] # Hetzner's EU locations
 }
 
 variable "location" {
