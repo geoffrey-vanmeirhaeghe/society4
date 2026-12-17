@@ -2,12 +2,15 @@
 # The Society4 login: Keycloak with passkeys and the Society4 extension built in.
 # Build from this folder:  docker build -t society4-login .
 
-FROM maven:3.10.0-eclipse-temurin-27 AS extension
+# Maven 3.9 with Java 21 (the version Keycloak 26 runs on). We build in one
+# step and keep downloaded libraries in a build cache, instead of a separate
+# "go-offline" step: that step needs Maven to look up the plugin by its short
+# name, which failed on some machines ("No plugin found for prefix").
+FROM maven:3.9-eclipse-temurin-21 AS extension
 WORKDIR /src
 COPY extension/pom.xml .
-RUN mvn -B -q dependency:go-offline
 COPY extension/src ./src
-RUN mvn -B -q package
+RUN --mount=type=cache,target=/root/.m2 mvn -B --no-transfer-progress package
 
 FROM keycloak/keycloak:26.8.3 AS build
 ENV KC_DB=postgres \
