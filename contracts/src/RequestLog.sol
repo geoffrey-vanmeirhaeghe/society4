@@ -26,6 +26,8 @@ contract RequestLog {
     Identity public immutable identity;
     /// @notice The key of the shared request service. Set by the Society4 admin (the core team).
     address public server;
+    address public pendingServer;
+    uint64 public pendingServerAt;
     uint64 public lastWindowEnd;
     /// @notice Open only while the core team copies history over from the test network.
     bool public importOpen = true;
@@ -33,6 +35,7 @@ contract RequestLog {
     mapping(uint256 => Batch) private _batches;
 
     event ServerChanged(address server);
+    event ServerProposed(address server, uint64 readyAt);
     event ImportClosed();
     event Anchored(uint256 indexed batch, bytes32 root, uint64 windowStart, uint64 windowEnd, uint32 leaves);
 
@@ -41,6 +44,7 @@ contract RequestLog {
     error NotServer();
     error BadWindow();
     error EmptyBatch();
+    error NotWaiting();
 
     constructor(Identity identity_, address server_) {
         identity = identity_;
@@ -48,11 +52,21 @@ contract RequestLog {
         emit ServerChanged(server_);
     }
 
-    /// @notice Move the request service to a new key (for example a new server).
+    /// @notice Propose moving the request service to a new key (for example a new server). It takes
+    ///         over after Identity's 7-day public wait. Proposing the current key cancels.
     function setServer(address server_) external {
         if (msg.sender != identity.admin()) revert NotAdmin();
-        server = server_;
-        emit ServerChanged(server_);
+        pendingServer = server_;
+        pendingServerAt = server_ == server ? 0 : uint64(block.timestamp) + identity.CHANGE_DELAY();
+        emit ServerProposed(server_, pendingServerAt);
+    }
+
+    /// @notice After the wait, anyone can switch to the proposed key.
+    function acceptServer() external {
+        if (pendingServerAt == 0 || block.timestamp < pendingServerAt) revert NotWaiting();
+        server = pendingServer;
+        pendingServerAt = 0;
+        emit ServerChanged(server);
     }
 
     /// @notice Put one fingerprint on-chain for all requests of a time window.

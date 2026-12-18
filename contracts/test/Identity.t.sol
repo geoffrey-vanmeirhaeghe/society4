@@ -37,6 +37,8 @@ contract IdentityTest is Test {
         id.closeFounding();
         id.setPlugin(eid, true);
         vm.stopPrank();
+        vm.warp(block.timestamp + 7 days);
+        id.activatePlugin(eid);
 
         // Alice names bob, carol, dave and erin as her approvers, not frank.
         uint256[] memory list = new uint256[](4);
@@ -68,6 +70,33 @@ contract IdentityTest is Test {
         vm.prank(alice);
         vm.expectRevert(Identity.NotAdmin.selector);
         id.setPlugin(alice, true);
+    }
+
+    function test_newPluginWaits7DaysInPublic() public {
+        address plugin = makeAddr("itsme");
+        vm.prank(admin);
+        id.setPlugin(plugin, true);
+        vm.expectRevert(Identity.NotWaiting.selector);
+        id.activatePlugin(plugin);
+        assertFalse(id.isPlugin(plugin));
+        vm.warp(block.timestamp + 7 days);
+        id.activatePlugin(plugin);
+        assertTrue(id.isPlugin(plugin));
+
+        vm.prank(admin);
+        id.setPlugin(plugin, false); // switching off is immediate
+        assertFalse(id.isPlugin(plugin));
+    }
+
+    function test_newAdminWaits7Days() public {
+        address safe = makeAddr("safe");
+        vm.prank(admin);
+        id.setAdmin(safe);
+        vm.expectRevert(Identity.NotWaiting.selector);
+        id.acceptAdmin();
+        vm.warp(block.timestamp + 7 days);
+        id.acceptAdmin();
+        assertEq(id.admin(), safe);
     }
 
     // ------------------------------------------------------------ joining
@@ -338,6 +367,32 @@ contract IdentityTest is Test {
         id.completeRecovery(a, newPhone);
         assertEq(id.person(a).key, newPhone);
         assertEq(id.recovery(0).plugin, eid);
+    }
+
+    function test_coreTeamIsTheLastResortAndAlsoWaits() public {
+        _request(a, newPhone);
+        vm.prank(bob);
+        vm.expectRevert(Identity.NotAdmin.selector);
+        id.approveRecoveryByCore(a, newPhone);
+
+        vm.prank(admin);
+        id.approveRecoveryByCore(a, newPhone);
+        vm.expectRevert(Identity.RecoveryNotReady.selector);
+        id.completeRecovery(a, newPhone);
+        vm.warp(block.timestamp + 14 days);
+        id.completeRecovery(a, newPhone);
+        assertEq(id.person(a).key, newPhone);
+    }
+
+    function test_ownerCancelsACoreRecovery() public {
+        _request(a, newPhone);
+        vm.prank(admin);
+        id.approveRecoveryByCore(a, newPhone);
+        vm.prank(alice);
+        id.cancelRecovery();
+        vm.warp(block.timestamp + 14 days);
+        vm.expectRevert(Identity.RecoveryNotReady.selector);
+        id.completeRecovery(a, newPhone);
     }
 
     function test_onlyPluginsApproveAsPlugin() public {

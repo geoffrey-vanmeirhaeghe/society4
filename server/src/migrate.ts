@@ -26,7 +26,7 @@ export const migrationAbi = parseAbi([
   "function foundingOpen() view returns (bool)",
   "function importPerson(Person p, address backupKey, bool isFrozen, bool isRevoked) returns (uint256)",
   "function importVouch(uint256 vouchee, uint256 voucher)",
-  "function setPlugin(address plugin, bool allowed)",
+  "function importPlugin(address plugin)",
   "function closeFounding()",
   "event Vouched(uint256 indexed vouchee, uint256 indexed voucher)",
   "event PluginSet(address indexed plugin, bool allowed)",
@@ -270,7 +270,7 @@ export async function replay(
     }
   }
   for (const plugin of snap.plugins) {
-    if (!(await read<boolean>(c.identity, "isPlugin", [plugin]))) await send(c.identity, "setPlugin", [plugin, true]);
+    if (!(await read<boolean>(c.identity, "isPlugin", [plugin]))) await send(c.identity, "importPlugin", [plugin]);
   }
 
   // Circles and their history only replay on a circles contract that has none yet (history is one ordered story).

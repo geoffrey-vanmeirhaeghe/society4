@@ -52,7 +52,7 @@ contract ContributionLogTest is Test {
 
         // Bob, Carol and Dave form the daycare circle.
         vm.prank(bob);
-        circles.create(keccak256("daycare agreement"));
+        circles.createWithRule(keccak256("daycare agreement"), 0);
         vm.prank(bob);
         circles.invite(CIRCLE, c);
         vm.prank(bob);
@@ -138,6 +138,20 @@ contract ContributionLogTest is Test {
         );
     }
 
+    function test_guestHelpAfterTheStayDoesntCount() public {
+        vm.prank(bob);
+        circles.addGuest(CIRCLE, e, uint64(block.timestamp + 7 days));
+        vm.warp(block.timestamp + 10 days); // the stay ended 3 days ago
+        entries[3] = ContributionLog.Entry(CIRCLE, e, d, ROTATION, keccak256("fri 14-18"));
+        leaves[3] = clog.leaf(entries[3]);
+        uint256 batch = _anchor();
+        vm.warp(block.timestamp + 30 days);
+        assertEq(
+            uint8(clog.status(batch, entries[3], _proof(3), _req(entries[3]))),
+            uint8(ContributionLog.Status.NotInCircle)
+        );
+    }
+
     // ------------------------------------------------------------ app review
 
     function test_newAppCannotLogUntilApproved() public {
@@ -177,19 +191,53 @@ contract ContributionLogTest is Test {
         // the core team can always pause too
         vm.prank(admin);
         clog.setAppStatus(app, ContributionLog.AppStatus.Paused);
+        bytes32 root = _root();
         vm.prank(server);
         vm.expectRevert(ContributionLog.AppNotActive.selector);
-        clog.anchor(app, _root(), 1 days, 2 days, 4);
+        clog.anchor(app, root, 1 days, 2 days, 4);
     }
 
-    function test_entriesOfAClosedAppNeverCount() public {
+    function test_aPauseByOneReviewerLapsesUnlessConfirmed() public {
+        ReviewerPool pool = new ReviewerPool(id, clog);
+        address r1 = makeAddr("reviewer1");
+        address r2 = makeAddr("reviewer2");
+        vm.startPrank(admin);
+        clog.setReviewerPool(address(pool));
+        pool.setReviewer(r1, true);
+        pool.setReviewer(r2, true);
+        vm.stopPrank();
+
+        vm.prank(r1);
+        pool.review(app, ContributionLog.AppStatus.Paused, keccak256("odd batches"));
+        assertEq(uint8(clog.appStatus(app)), uint8(ContributionLog.AppStatus.Paused));
+        vm.expectRevert(ReviewerPool.NotLapsed.selector);
+        pool.lapsePause(app);
+        vm.warp(block.timestamp + 72 hours);
+        pool.lapsePause(app); // nobody confirmed: the app is back
+        assertEq(uint8(clog.appStatus(app)), uint8(ContributionLog.AppStatus.Active));
+
+        vm.prank(r1);
+        pool.review(app, ContributionLog.AppStatus.Paused, keccak256("odd batches again"));
+        vm.prank(r2);
+        pool.review(app, ContributionLog.AppStatus.Paused, keccak256("confirmed"));
+        vm.warp(block.timestamp + 72 hours);
+        vm.expectRevert(ReviewerPool.NotLapsed.selector);
+        pool.lapsePause(app); // confirmed: it stays paused
+    }
+
+    function test_closingAnAppKeepsHonestHistory() public {
         uint256 batch = _anchor();
+        vm.warp(block.timestamp + 1 days);
         vm.prank(admin);
         clog.setAppStatus(app, ContributionLog.AppStatus.Closed);
         vm.warp(block.timestamp + 30 days);
+        // Help logged before the app was closed still counts; the app can't log anything new.
         assertEq(
-            uint8(clog.status(batch, entries[0], _proof(0), _req(entries[0]))), uint8(ContributionLog.Status.AppClosed)
+            uint8(clog.status(batch, entries[0], _proof(0), _req(entries[0]))), uint8(ContributionLog.Status.Confirmed)
         );
+        vm.prank(server);
+        vm.expectRevert(ContributionLog.AppNotActive.selector);
+        clog.anchor(app, _root(), 1 days, 2 days, 4);
     }
 
     function test_appCanBeHandedOver() public {
@@ -257,6 +305,11 @@ contract ContributionLogTest is Test {
         rlog.setServer(next);
         vm.prank(admin);
         rlog.setServer(next);
+        assertEq(rlog.server(), requestServer); // not yet: a 7-day public wait
+        vm.expectRevert(RequestLog.NotWaiting.selector);
+        rlog.acceptServer();
+        vm.warp(block.timestamp + 7 days);
+        rlog.acceptServer();
         assertEq(rlog.server(), next);
     }
 
