@@ -17,6 +17,8 @@ You always create the new key on your new device yourself; approvers never hold 
 
 **Everything that changes who controls an account waits and can be cancelled:** a recovery, a backup recovery, a key change (14 days) and a change to your list of approvers (14 days; your first list counts at once). Your current key can stop all of it with one call (`cancelRecovery`). The backbone server alerts you by push and email when such a change starts (`server/src/account-alerts.ts`). A bare recovery request doesn't alert, because anyone can make one; the first approval does.
 
+**The admin (core team)** is meant to be a 2-of-3 safe (see `docs/operations/emergency-plan.md`). A new admin and a new identity plugin only count after a 7-day public wait (`acceptAdmin`, `activatePlugin`); switching a plugin off works at once.
+
 **After a recovery** the old backup key is wiped, and no new one can be set for 14 days, so a hijacker can't plant one of their own.
 
 **Fraud:** every approval is recorded. If the core team, or the plugin that approved it, declares a recovery fraudulent, the account is frozen at once and its backup wiped. A backup key can never lift that freeze. Approvers keep their membership until the core team has heard them: it then takes membership away from each complicit approver separately (`revokeApprover`). The core team can also give membership back, and hand a frozen account straight back to the real person on a key they made themselves.

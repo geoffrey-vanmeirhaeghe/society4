@@ -257,6 +257,11 @@ contract ContributionLogTest is Test {
         rlog.setServer(next);
         vm.prank(admin);
         rlog.setServer(next);
+        assertEq(rlog.server(), requestServer); // not yet: a 7-day public wait
+        vm.expectRevert(RequestLog.NotWaiting.selector);
+        rlog.acceptServer();
+        vm.warp(block.timestamp + 7 days);
+        rlog.acceptServer();
         assertEq(rlog.server(), next);
     }
 

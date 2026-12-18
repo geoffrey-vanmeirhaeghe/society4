@@ -37,6 +37,8 @@ contract IdentityTest is Test {
         id.closeFounding();
         id.setPlugin(eid, true);
         vm.stopPrank();
+        vm.warp(block.timestamp + 7 days);
+        id.activatePlugin(eid);
 
         // Alice names bob, carol, dave and erin as her approvers, not frank.
         uint256[] memory list = new uint256[](4);
@@ -68,6 +70,33 @@ contract IdentityTest is Test {
         vm.prank(alice);
         vm.expectRevert(Identity.NotAdmin.selector);
         id.setPlugin(alice, true);
+    }
+
+    function test_newPluginWaits7DaysInPublic() public {
+        address plugin = makeAddr("itsme");
+        vm.prank(admin);
+        id.setPlugin(plugin, true);
+        vm.expectRevert(Identity.NotWaiting.selector);
+        id.activatePlugin(plugin);
+        assertFalse(id.isPlugin(plugin));
+        vm.warp(block.timestamp + 7 days);
+        id.activatePlugin(plugin);
+        assertTrue(id.isPlugin(plugin));
+
+        vm.prank(admin);
+        id.setPlugin(plugin, false); // switching off is immediate
+        assertFalse(id.isPlugin(plugin));
+    }
+
+    function test_newAdminWaits7Days() public {
+        address safe = makeAddr("safe");
+        vm.prank(admin);
+        id.setAdmin(safe);
+        vm.expectRevert(Identity.NotWaiting.selector);
+        id.acceptAdmin();
+        vm.warp(block.timestamp + 7 days);
+        id.acceptAdmin();
+        assertEq(id.admin(), safe);
     }
 
     // ------------------------------------------------------------ joining

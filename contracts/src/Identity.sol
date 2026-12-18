@@ -32,6 +32,9 @@ contract Identity {
     uint64 public constant BACKUP_DELAY = 48 hours;
     /// @notice After a recovery, no new backup key can be set for this long.
     uint64 public constant BACKUP_LOCK = 14 days;
+    /// @notice A new identity plugin or a new admin only counts after this public wait, so a stolen
+    ///         admin key can't quietly take accounts: everyone can see the change coming.
+    uint64 public constant CHANGE_DELAY = 7 days;
 
     // ---------------------------------------------------------------- state
 
@@ -70,6 +73,9 @@ contract Identity {
 
     /// @notice Approved identity plugins (e.g. eID). They can admit members and confirm recoveries.
     mapping(address => bool) public isPlugin;
+    mapping(address => uint64) public pluginReadyAt; // a plugin waiting to be switched on (0 = none)
+    address public pendingAdmin;
+    uint64 public pendingAdminAt;
 
     uint256 public personCount;
     mapping(uint256 => Person) private _persons;
@@ -115,6 +121,8 @@ contract Identity {
     event ImportClosed();
     event AdminChanged(address admin);
     event PluginSet(address indexed plugin, bool allowed);
+    event PluginProposed(address indexed plugin, uint64 readyAt);
+    event AdminProposed(address admin, uint64 readyAt);
     event KeyChanged(uint256 indexed id, address oldKey, address newKey);
     /// @notice Apps alert the person on each of these: something about their keys is changing.
     event BackupKeySet(uint256 indexed id, address backupKey);
@@ -229,14 +237,50 @@ contract Identity {
         emit ImportClosed();
     }
 
+    /// @notice Propose a new admin (for example a 2-of-3 safe). It takes over after 7 days.
+    ///         Proposing address zero cancels a proposal.
     function setAdmin(address newAdmin) external onlyAdmin {
-        admin = newAdmin;
-        emit AdminChanged(newAdmin);
+        pendingAdmin = newAdmin;
+        pendingAdminAt = newAdmin == address(0) ? 0 : uint64(block.timestamp) + CHANGE_DELAY;
+        emit AdminProposed(newAdmin, pendingAdminAt);
     }
 
+    /// @notice After the 7-day wait, anyone can hand over to the proposed admin.
+    function acceptAdmin() external {
+        if (pendingAdmin == address(0) || block.timestamp < pendingAdminAt) revert NotWaiting();
+        admin = pendingAdmin;
+        pendingAdmin = address(0);
+        pendingAdminAt = 0;
+        emit AdminChanged(admin);
+    }
+
+    /// @notice Switch a plugin off at once, or propose switching one on: that takes 7 days, so
+    ///         everyone can see a new plugin coming. Proposing again restarts the wait.
     function setPlugin(address plugin, bool allowed) external onlyAdmin {
-        isPlugin[plugin] = allowed;
-        emit PluginSet(plugin, allowed);
+        if (!allowed) {
+            pluginReadyAt[plugin] = 0;
+            isPlugin[plugin] = false;
+            emit PluginSet(plugin, false);
+        } else {
+            pluginReadyAt[plugin] = uint64(block.timestamp) + CHANGE_DELAY;
+            emit PluginProposed(plugin, pluginReadyAt[plugin]);
+        }
+    }
+
+    /// @notice After the 7-day wait, anyone can switch the proposed plugin on.
+    function activatePlugin(address plugin) external {
+        uint64 readyAt = pluginReadyAt[plugin];
+        if (readyAt == 0 || block.timestamp < readyAt) revert NotWaiting();
+        pluginReadyAt[plugin] = 0;
+        isPlugin[plugin] = true;
+        emit PluginSet(plugin, true);
+    }
+
+    /// @notice Copy an approved plugin from the old network (no wait: it was approved there).
+    function importPlugin(address plugin) external onlyAdmin {
+        if (!importOpen) revert ImportClosedAlready();
+        isPlugin[plugin] = true;
+        emit PluginSet(plugin, true);
     }
 
     // ---------------------------------------------------------------- joining
