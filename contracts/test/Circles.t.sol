@@ -38,7 +38,6 @@ contract CirclesTest is Test {
         e = id.addFounder(erin);
         f = id.addFounder(frank);
         id.closeFounding();
-        id.setHistory(circles);
         vm.stopPrank();
     }
 
@@ -225,8 +224,8 @@ contract CirclesTest is Test {
         uint256 k = _daycare();
         _add(k, bob);
         assertTrue(circles.hasHistory(a, b));
-        assertTrue(id.sharesHistory(a, b));
-        assertFalse(id.sharesHistory(a, c));
+        assertTrue(circles.hasHistory(a, b));
+        assertFalse(circles.hasHistory(a, c));
     }
 
     function test_historyStaysAfterLeaving() public {
@@ -234,7 +233,7 @@ contract CirclesTest is Test {
         _add(k, bob);
         vm.prank(bob);
         circles.leave(k);
-        assertTrue(id.sharesHistory(a, b));
+        assertTrue(circles.hasHistory(a, b));
     }
 
     function test_noHistoryWithoutOverlap() public {
@@ -243,41 +242,7 @@ contract CirclesTest is Test {
         vm.prank(bob);
         circles.leave(k);
         _add(k, carol); // joined after bob left
-        assertFalse(id.sharesHistory(b, c));
-    }
-
-    function test_circleMatesCanConfirmRecovery() public {
-        uint256 k = _daycare();
-        _add(k, bob);
-        _add(k, carol);
-        _add(k, dave);
-        _add(k, erin);
-
-        address newPhone = makeAddr("newPhone");
-        vm.prank(newPhone);
-        id.requestRecovery(a);
-        vm.prank(bob);
-        id.approveRecovery(a, newPhone);
-        vm.prank(carol);
-        id.approveRecovery(a, newPhone);
-        vm.prank(dave);
-        id.approveRecovery(a, newPhone);
-        vm.prank(erin);
-        id.approveRecovery(a, newPhone);
-
-        vm.warp(block.timestamp + 14 days);
-        id.completeRecovery(a, newPhone);
-        assertEq(id.person(a).key, newPhone);
-    }
-
-    function test_strangerCannotConfirmRecovery() public {
-        _daycare();
-        address newPhone = makeAddr("newPhone");
-        vm.prank(newPhone);
-        id.requestRecovery(a);
-        vm.prank(frank);
-        vm.expectRevert(Identity.NoSharedHistory.selector);
-        id.approveRecovery(a, newPhone);
+        assertFalse(circles.hasHistory(b, c));
     }
 
     // ------------------------------------------------------------ helpers

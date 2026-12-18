@@ -10,7 +10,7 @@
 // No SMS. The backbone keeps no email addresses: it asks the login at the moment an email goes out.
 import type { Db } from "./db.js";
 
-export const SECURITY_TOPICS = ["recovery.started", "recovery.completed", "fraud.ruling", "app.breach"] as const;
+export const SECURITY_TOPICS = ["recovery.started", "recovery.completed", "account.changed", "fraud.ruling", "app.breach"] as const;
 export const EVERYDAY_TOPICS = ["request.new", "request.accepted", "contribution.confirm"] as const;
 export type Topic = (typeof SECURITY_TOPICS)[number] | (typeof EVERYDAY_TOPICS)[number];
 export const isSecurity = (t: string) => (SECURITY_TOPICS as readonly string[]).includes(t);
@@ -37,8 +37,9 @@ export const PUSH_TEXT: Record<Locale, { title: string; body: string }> = {
 
 const EMAIL: Record<Locale, Record<Topic | "everyday", [string, string]>> = {
   nl: {
-    "recovery.started": ["Iemand wil je Society4-account herstellen", "Iemand heeft gevraagd om je Society4-account naar een nieuw toestel te verhuizen. Was jij dit niet? Open de app en annuleer het binnen 14 dagen."],
+    "recovery.started": ["Iemand wil je Society4-account herstellen", "Iemand heeft gevraagd om je Society4-account naar een nieuw toestel te verhuizen. Was jij dit niet? Open de app en annuleer het meteen."],
     "recovery.completed": ["Je Society4-account is hersteld", "Je account werkt nu op een nieuw toestel. Was jij dit niet? Neem meteen contact op met de kernploeg."],
+    "account.changed": ["Er verandert iets aan je Society4-account", "Je reservesleutel of je lijst met vertrouwenspersonen voor herstel is gewijzigd. Was jij dit niet? Open de app en annuleer het meteen."],
     "fraud.ruling": ["Beslissing over misbruik van je account", "Er is een beslissing genomen over misbruik van je Society4-account. Open de app voor de details."],
     "app.breach": ["Een app die je gebruikt heeft een probleem", "Een Society4-app die je gebruikt, volgt de regels niet meer. Open de app voor de details en wat je kunt doen."],
     "request.new": ["Nieuw verzoek in Society4", "Er is een nieuw verzoek. Open de app om het te zien."],
@@ -47,8 +48,9 @@ const EMAIL: Record<Locale, Record<Topic | "everyday", [string, string]>> = {
     everyday: ["Nieuws in Society4", "Er is iets nieuws. Open de app om het te zien."],
   },
   fr: {
-    "recovery.started": ["Quelqu'un veut récupérer ton compte Society4", "Quelqu'un a demandé à déplacer ton compte Society4 vers un nouvel appareil. Ce n'était pas toi ? Ouvre l'application et annule dans les 14 jours."],
+    "recovery.started": ["Quelqu'un veut récupérer ton compte Society4", "Quelqu'un a demandé à déplacer ton compte Society4 vers un nouvel appareil. Ce n'était pas toi ? Ouvre l'application et annule tout de suite."],
     "recovery.completed": ["Ton compte Society4 a été récupéré", "Ton compte fonctionne maintenant sur un nouvel appareil. Ce n'était pas toi ? Contacte tout de suite l'équipe centrale."],
+    "account.changed": ["Quelque chose change sur ton compte Society4", "Ta clé de secours ou ta liste de personnes de confiance pour la récupération a changé. Ce n'était pas toi ? Ouvre l'application et annule tout de suite."],
     "fraud.ruling": ["Décision sur un abus de ton compte", "Une décision a été prise au sujet d'un abus de ton compte Society4. Ouvre l'application pour les détails."],
     "app.breach": ["Une application que tu utilises a un problème", "Une application Society4 que tu utilises ne respecte plus les règles. Ouvre l'application pour les détails et ce que tu peux faire."],
     "request.new": ["Nouvelle demande dans Society4", "Il y a une nouvelle demande. Ouvre l'application pour la voir."],
@@ -57,8 +59,9 @@ const EMAIL: Record<Locale, Record<Topic | "everyday", [string, string]>> = {
     everyday: ["Du nouveau dans Society4", "Il y a du nouveau. Ouvre l'application pour le voir."],
   },
   de: {
-    "recovery.started": ["Jemand möchte dein Society4-Konto wiederherstellen", "Jemand hat beantragt, dein Society4-Konto auf ein neues Gerät zu übertragen. Warst du das nicht? Öffne die App und brich es innerhalb von 14 Tagen ab."],
+    "recovery.started": ["Jemand möchte dein Society4-Konto wiederherstellen", "Jemand hat beantragt, dein Society4-Konto auf ein neues Gerät zu übertragen. Warst du das nicht? Öffne die App und brich es sofort ab."],
     "recovery.completed": ["Dein Society4-Konto wurde wiederhergestellt", "Dein Konto läuft jetzt auf einem neuen Gerät. Warst du das nicht? Wende dich sofort an das Kernteam."],
+    "account.changed": ["An deinem Society4-Konto ändert sich etwas", "Dein Ersatzschlüssel oder deine Liste der Vertrauenspersonen für die Wiederherstellung wurde geändert. Warst du das nicht? Öffne die App und brich es sofort ab."],
     "fraud.ruling": ["Entscheidung zum Missbrauch deines Kontos", "Es gibt eine Entscheidung zum Missbrauch deines Society4-Kontos. Öffne die App für die Details."],
     "app.breach": ["Eine App, die du nutzt, hat ein Problem", "Eine Society4-App, die du nutzt, hält die Regeln nicht mehr ein. Öffne die App für die Details und was du tun kannst."],
     "request.new": ["Neue Anfrage in Society4", "Es gibt eine neue Anfrage. Öffne die App, um sie zu sehen."],
@@ -67,8 +70,9 @@ const EMAIL: Record<Locale, Record<Topic | "everyday", [string, string]>> = {
     everyday: ["Neues in Society4", "Es gibt etwas Neues. Öffne die App, um es zu sehen."],
   },
   en: {
-    "recovery.started": ["Someone wants to recover your Society4 account", "Someone asked to move your Society4 account to a new device. Wasn't you? Open the app and cancel it within 14 days."],
+    "recovery.started": ["Someone wants to recover your Society4 account", "Someone asked to move your Society4 account to a new device. Wasn't you? Open the app and cancel it right away."],
     "recovery.completed": ["Your Society4 account was recovered", "Your account now works on a new device. Wasn't you? Contact the core team right away."],
+    "account.changed": ["Something is changing on your Society4 account", "Your backup key or your list of trusted people for recovery was changed. Wasn't you? Open the app and cancel it right away."],
     "fraud.ruling": ["Decision about misuse of your account", "A decision was made about misuse of your Society4 account. Open the app for the details."],
     "app.breach": ["An app you use has a problem", "A Society4 app you use no longer follows the rules. Open the app for the details and what you can do."],
     "request.new": ["New request in Society4", "There's a new request. Open the app to see it."],

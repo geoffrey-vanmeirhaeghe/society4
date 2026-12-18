@@ -46,9 +46,7 @@ contract Deploy is Script {
         );
         d.passkeyFactory = _deploy(type(PasskeyAccountFactory).creationCode);
 
-        // Shared circles count as real history for account recovery.
         Identity identity = Identity(d.identity);
-        if (address(identity.history()) != d.circles) identity.setHistory(Circles(d.circles));
         // The request service key can move later (RequestLog.setServer); keep what's live.
         if (RequestLog(d.requestLog).server() != requestServer) RequestLog(d.requestLog).setServer(requestServer);
         // Importing is only for moving history over from the test network (see MIGRATION.md).

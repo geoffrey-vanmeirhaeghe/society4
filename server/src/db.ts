@@ -208,6 +208,12 @@ ALTER TABLE requests ADD COLUMN IF NOT EXISTS auto_confirm_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS requests_auto_due ON requests (auto_confirm_at) WHERE state = 'full' AND auto_confirm_at IS NOT NULL;
 
 -- Login messages already handled, so a repeated message does nothing.
+-- How far the backbone has read the chain, per watcher (e.g. account alerts).
+CREATE TABLE IF NOT EXISTS chain_cursors (
+  name          TEXT PRIMARY KEY,
+  block         NUMERIC(78) NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS login_events (
   id            TEXT PRIMARY KEY,
   received_at   TIMESTAMPTZ NOT NULL DEFAULT now()

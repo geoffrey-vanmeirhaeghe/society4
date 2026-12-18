@@ -17,6 +17,8 @@ export const migrationAbi = parseAbi([
   "function personCount() view returns (uint256)",
   "function person(uint256 id) view returns (Person)",
   "function backupKeyOf(uint256 id) view returns (address)",
+  "function approversOf(uint256 id) view returns (uint256[])",
+  "function importApprovers(uint256 id, uint256[] ids)",
   "function frozen(uint256 id) view returns (bool)",
   "function revoked(uint256 id) view returns (bool)",
   "function hasVouched(uint256 vouchee, uint256 voucher) view returns (bool)",
@@ -79,7 +81,7 @@ export interface Snapshot {
   chainId: number;
   block: string;
   foundingOpen: boolean;
-  people: { key: Address; member: boolean; joinedAt: string; vouches: number; backupKey: Address; frozen: boolean; revoked: boolean }[];
+  people: { key: Address; member: boolean; joinedAt: string; vouches: number; backupKey: Address; frozen: boolean; revoked: boolean; approvers?: string[] }[];
   vouches: [string, string][]; // [vouchee, voucher]
   plugins: Address[];
   circles: { agreement: Hex; createdAt: string; creator: string }[];
@@ -121,6 +123,7 @@ export async function snapshot(client: PublicClient, c: Contracts, fromBlock = 0
       backupKey: await read<Address>(c.identity, "backupKeyOf", [BigInt(i)]),
       frozen: await read<boolean>(c.identity, "frozen", [BigInt(i)]),
       revoked: await read<boolean>(c.identity, "revoked", [BigInt(i)]),
+      approvers: (await read<bigint[]>(c.identity, "approversOf", [BigInt(i)])).map(s),
     });
   }
 
@@ -222,6 +225,13 @@ export async function replay(
       p.frozen,
       p.revoked,
     ]);
+  }
+  // Named recovery approvers (a change still waiting is not moved: the person can make it again).
+  for (let i = 0; i < snap.people.length; i++) {
+    const want = snap.people[i].approvers ?? [];
+    if (want.length === 0) continue;
+    const have = await read<bigint[]>(c.identity, "approversOf", [BigInt(i + 1)]);
+    if (have.length === 0) await send(c.identity, "importApprovers", [BigInt(i + 1), want.map(BigInt)]);
   }
   log(`people: ${snap.people.length}`);
   for (const [vouchee, voucher] of snap.vouches) {

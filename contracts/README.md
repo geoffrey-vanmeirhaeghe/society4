@@ -9,15 +9,17 @@ One record per person, with a stable id, so a lost key never means a lost histor
 - After that, two members vouch for you, or an approved identity plugin (e.g. eID) admits you.
 
 **Getting back in after losing your key**, in order of preference:
-1. **Your own backup:** a backup key (printed recovery card or second device). Works at once.
+1. **Your own backup:** a backup key (printed recovery card or second device). 48-hour wait.
 2. **An identity plugin** (e.g. eID) confirms it's you. 14-day wait.
-3. **Last resort:** 4 members who share real history with you confirm it's you. 14-day wait.
+3. **Last resort:** 4 of the 4 or 5 approvers you named yourself confirm it's you. 14-day wait. Nobody else can approve. If you named nobody, you rely on your backup or a plugin.
 
-You always create the new key on your new device yourself; approvers never hold or choose it. During the wait, apps alert your old devices and circles, and your old key can cancel.
+You always create the new key on your new device yourself; approvers never hold or choose it.
 
-**Real history** means one of you vouched for the other, or the history source (circles, later; see `src/IHistory.sol`) says you share a circle or confirmed contributions.
+**Everything that changes who controls an account waits and can be cancelled:** a recovery, a backup recovery, a key change (14 days) and a change to your list of approvers (14 days; your first list counts at once). Your current key can stop all of it with one call (`cancelRecovery`). The backbone server alerts you by push and email when such a change starts (`server/src/account-alerts.ts`). A bare recovery request doesn't alert, because anyone can make one; the first approval does.
 
-**Fraud:** every approval is recorded. If the core team (after a circle conversation) or a plugin (that proved the real person's identity) declares a recovery fraudulent, its approvers lose their membership and the hijacked key is frozen until the real person recovers. The core team can undo the block: give membership back to approvers who were fooled, and hand a frozen account straight back to the real person on a key they made themselves.
+**After a recovery** the old backup key is wiped, and no new one can be set for 14 days, so a hijacker can't plant one of their own.
+
+**Fraud:** every approval is recorded. If the core team, or the plugin that approved it, declares a recovery fraudulent, the account is frozen at once and its backup wiped. A backup key can never lift that freeze. Approvers keep their membership until the core team has heard them: it then takes membership away from each complicit approver separately (`revokeApprover`). The core team can also give membership back, and hand a frozen account straight back to the real person on a key they made themselves.
 
 ## Hidden wallet (`src/wallet/`)
 
@@ -40,7 +42,7 @@ Small groups that help each other. A person can be in many circles.
 - A voter who leaves: their vote counts until they leave. Once everyone still in the circle has voted, the seats of those who left go to the winning side. On a tie they go to neither side and the poll restarts with the current members.
 - A poll ends early as soon as the outcome is certain.
 - Up to 50 members per circle.
-- Everyone who was in a circle at the same time shares history, also after leaving. `Identity` uses this to decide who may confirm a recovery.
+- Everyone who was in a circle at the same time shares history, also after leaving (`hasHistory`). Apps can use this; recovery doesn't, since it only accepts approvers you named.
 
 ## Contribution log (`src/ContributionLog.sol`)
 

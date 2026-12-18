@@ -26,7 +26,6 @@ const abi = parseAbi([
   "function requestToJoin() returns (uint256)",
   "function vouch(uint256 candidate)",
   "function setBackupKey(address backupKey)",
-  "function setHistory(address source)",
   "function create(bytes32 agreement) returns (uint256)",
   "function invite(uint256 circle, uint256 person)",
   "function accept(uint256 circle)",
@@ -73,7 +72,6 @@ class LocalChain {
     const circles = await this.deploy("Circles", [identity]);
     const requestLog = await this.deploy("RequestLog", [identity, addr(SERVER)]);
     const contributionLog = await this.deploy("ContributionLog", [identity, circles, requestLog]);
-    await this.send(ADMIN, identity, "setHistory", [circles]);
     return { identity, circles, requestLog, contributionLog };
   }
   async now() {

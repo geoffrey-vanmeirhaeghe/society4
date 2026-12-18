@@ -4,6 +4,7 @@ import pg from "pg";
 import type { Address, Hex } from "viem";
 import { buildApi } from "./api.js";
 import { buildBatch } from "./batches.js";
+import { checkAccounts } from "./account-alerts.js";
 import { anchorPending, anchorPendingRequests, anchorRequests, chainDirectory, ChainClient } from "./chain.js";
 import { loadKey } from "./crypto.js";
 import { buildRequestBatch } from "./request-batches.js";
@@ -106,6 +107,21 @@ async function main() {
         : undefined,
     });
     let sending = false;
+    // Alert people when something starts to change who controls their account (they can still cancel).
+    if (chain?.config.identity) {
+      let watching = false;
+      setInterval(async () => {
+        if (watching) return;
+        watching = true;
+        try {
+          await checkAccounts(db, chain.public, chain.config.identity!);
+        } catch (err) {
+          app.log.error(err, "checking account changes failed; will retry");
+        } finally {
+          watching = false;
+        }
+      }, 30_000);
+    }
     setInterval(async () => {
       if (sending) return;
       sending = true;
