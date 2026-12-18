@@ -55,9 +55,11 @@ A record of who helped whom, built to scale to millions of people.
 - Any entry can be proven against its batch fingerprint.
 - The person who was helped has 7 days to object. Silence counts as yes.
 - An objection needs a reason (its text stays off-chain). It puts only that entry on hold.
-- When a helper collects as many objections in a circle as the app team's threshold (default 3), apps are told to start a circle conversation. No automatic punishment.
+- When a helper collects as many objections in a circle as the app team's threshold (default 3, always between 2 and 5), apps are told to start a circle conversation. No automatic punishment. Objections are also counted per objector, so the conversation can look at both sides.
 - The objector can withdraw an objection; the entry then counts as confirmed.
-- Every entry names its request. It only counts when the request log proves the person helped asked for it, before the help was logged, and when both people were in the circle.
+- Or the circle talks it through and the app server writes down the outcome (`settleObjection`, with a fingerprint of the written outcome): the entry then counts, or it never counts. Either way the hold ends, so nobody's turns stay on hold forever.
+- Every entry names its request. It only counts when the request log proves the person helped asked for it, before the help was logged, and when both people were in the circle (the helper may also be a guest of the circle).
+- Help you "gave" yourself never counts. Counting tools count one entry per helper, person helped and request (`countKey`), however often an app logged it.
 
 ## Request log (`src/RequestLog.sol`)
 

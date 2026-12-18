@@ -56,6 +56,9 @@ export const migrationAbi = parseAbi([
   "function importApp(App a) returns (uint256)",
   "function importObjection(uint256 batch, bytes32 entry, uint256 circle, uint256 helper, bytes32 reason)",
   "event Objected(uint256 indexed batch, bytes32 indexed entry, uint256 indexed helper, uint256 circle, bytes32 reason)",
+  "event ObjectionSettled(uint256 indexed batch, bytes32 indexed entry, bytes32 outcome, bool counts)",
+  "function rejectedBy(bytes32 entry) view returns (bytes32)",
+  "function importRejection(bytes32 entry, bytes32 outcome)",
   // all four
   "function importOpen() view returns (bool)",
   "function closeImport()",
@@ -94,6 +97,8 @@ export interface Snapshot {
   apps: { owner: string; server: Address; conversationThreshold: number; lastWindowEnd: string }[];
   batches: { app: string; root: Hex; windowStart: string; windowEnd: string; anchoredAt: string; entries: number }[];
   objections: { batch: string; entry: Hex; circle: string; helper: string; reason: Hex }[];
+  /** Entries a circle conversation decided don't count: [entry key, outcome]. */
+  rejections?: [Hex, Hex][];
 }
 
 const s = (v: bigint | number) => v.toString();
@@ -184,6 +189,12 @@ export async function snapshot(client: PublicClient, c: Contracts, fromBlock = 0
     const reason = await read<Hex>(c.contributionLog, "objectionReason", [entry]);
     if (BigInt(reason) !== 0n) objections.push({ batch: s(l.args.batch), entry, circle: s(l.args.circle), helper: s(l.args.helper), reason });
   }
+  const rejections: [Hex, Hex][] = [];
+  for (const l of await logs(client, c.contributionLog, "ObjectionSettled", fromBlock, block)) {
+    const entry = l.args.entry as Hex;
+    const outcome = await read<Hex>(c.contributionLog, "rejectedBy", [entry]);
+    if (BigInt(outcome) !== 0n && !rejections.some(([e]) => e === entry)) rejections.push([entry, outcome]);
+  }
 
   const pluginList: Address[] = [];
   for (const p of plugins) if (await read<boolean>(c.identity, "isPlugin", [p])) pluginList.push(p);
@@ -206,6 +217,7 @@ export async function snapshot(client: PublicClient, c: Contracts, fromBlock = 0
     apps,
     batches,
     objections,
+    rejections,
   };
 }
 
@@ -290,6 +302,11 @@ export async function replay(
       await send(c.contributionLog, "importObjection", [BigInt(o.batch), o.entry, BigInt(o.circle), BigInt(o.helper), o.reason]);
     }
   }
+  for (const [entry, outcome] of snap.rejections ?? []) {
+    if (BigInt(await read<Hex>(c.contributionLog, "rejectedBy", [entry])) === 0n) {
+      await send(c.contributionLog, "importRejection", [entry, outcome]);
+    }
+  }
   log(`batches: ${snap.requestBatches.length} request, ${snap.batches.length} contribution; objections: ${snap.objections.length}`);
 
   if (!snap.foundingOpen && (await read<boolean>(c.identity, "foundingOpen"))) await send(c.identity, "closeFounding", []);
@@ -299,7 +316,7 @@ export async function replay(
 
 /** The parts of two snapshots that must be equal after a move (everything but which network and when). */
 export function differences(a: Snapshot, b: Snapshot): string[] {
-  const keys = ["foundingOpen", "people", "vouches", "plugins", "circles", "circleHistory", "requestBatches", "apps", "batches", "objections"] as const;
+  const keys = ["foundingOpen", "people", "vouches", "plugins", "circles", "circleHistory", "requestBatches", "apps", "batches", "objections", "rejections"] as const;
   const norm = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "string" && /^0x[0-9a-fA-F]{40}$/.test(x) ? x.toLowerCase() : x));
   const sortVouches = (v: [string, string][]) => [...v].sort((x, y) => x.join(":").localeCompare(y.join(":")));
   return keys.filter((k) =>

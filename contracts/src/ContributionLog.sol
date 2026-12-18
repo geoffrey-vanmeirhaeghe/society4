@@ -22,9 +22,16 @@ import {RequestLog} from "./RequestLog.sol";
 ///           in a circle as the app team's threshold, apps are told to start a circle conversation.
 ///           There is no automatic punishment.
 ///         - The objector can withdraw their objection, for example after talking it through.
+///         - Or the circle talks it through, and the app writes down the outcome (its fingerprint):
+///           the entry then counts, or it never counts. Either way the hold ends.
+///         - Help you "gave" yourself never counts. Counting tools count one entry per helper,
+///           person helped and request (countKey), however often it was logged.
 contract ContributionLog {
     uint64 public constant OBJECTION_WINDOW = 7 days;
     uint32 public constant DEFAULT_CONVERSATION_THRESHOLD = 3;
+    /// @notice The range an app team may choose for its threshold, so no app can switch the alarm off.
+    uint32 public constant MIN_CONVERSATION_THRESHOLD = 2;
+    uint32 public constant MAX_CONVERSATION_THRESHOLD = 5;
 
     enum Status {
         Unknown, // not in this batch
@@ -32,7 +39,9 @@ contract ContributionLog {
         Confirmed, // window passed without an open objection
         OnHold, // someone objected
         NotInCircle, // helper or helped was never in this circle: never counts
-        NoRequest // the person helped is not proven to have asked: never counts
+        NoRequest, // the person helped is not proven to have asked: never counts
+        Rejected, // the circle talked it through and decided it doesn't count
+        SelfHelp // helper and helped are the same person: never counts
     }
 
     /// @notice Where to find the request an entry answers: a request-log batch and the proof.
@@ -81,6 +90,9 @@ contract ContributionLog {
 
     mapping(bytes32 => bytes32) public objectionReason; // entry key => reason fingerprint (0 = none)
     mapping(uint256 => mapping(uint256 => mapping(uint256 => uint32))) public objectionCount; // app => circle => helper
+    /// @notice Objections made per person, so a circle conversation can look at the objector's pattern too.
+    mapping(uint256 => mapping(uint256 => mapping(uint256 => uint32))) public objectionsMade; // app => circle => objector
+    mapping(bytes32 => bytes32) public rejectedBy; // entry key => outcome fingerprint of the conversation
 
     event ImportClosed();
     event AppRegistered(uint256 indexed app, uint256 indexed owner, address server);
@@ -92,6 +104,7 @@ contract ContributionLog {
         uint256 indexed batch, bytes32 indexed entry, uint256 indexed helper, uint256 circle, bytes32 reason
     );
     event ObjectionWithdrawn(uint256 indexed batch, bytes32 indexed entry);
+    event ObjectionSettled(uint256 indexed batch, bytes32 indexed entry, bytes32 outcome, bool counts);
     event ConversationNeeded(uint256 indexed app, uint256 indexed circle, uint256 indexed helper, uint32 objections);
 
     error NotMember();
@@ -107,6 +120,7 @@ contract ContributionLog {
     error NeedsReason();
     error AlreadyObjected();
     error NoObjection();
+    error BadThreshold();
 
     constructor(Identity identity_, Circles circles_, RequestLog requests_) {
         identity = identity_;
@@ -129,6 +143,9 @@ contract ContributionLog {
     function updateApp(uint256 app, address server, uint32 conversationThreshold) external {
         if (_member() != _apps[app].owner) revert NotAppOwner();
         if (conversationThreshold == 0) conversationThreshold = DEFAULT_CONVERSATION_THRESHOLD;
+        if (conversationThreshold < MIN_CONVERSATION_THRESHOLD || conversationThreshold > MAX_CONVERSATION_THRESHOLD) {
+            revert BadThreshold();
+        }
         _apps[app].server = server;
         _apps[app].conversationThreshold = conversationThreshold;
         emit AppUpdated(app, server, conversationThreshold);
@@ -173,6 +190,7 @@ contract ContributionLog {
         if (objectionReason[key] != 0) revert AlreadyObjected();
 
         objectionReason[key] = reason;
+        objectionsMade[b.app][entry.circle][entry.helped] += 1;
         uint32 count = ++objectionCount[b.app][entry.circle][entry.helper];
         emit Objected(batch, key, entry.helper, entry.circle, reason);
 
@@ -187,7 +205,27 @@ contract ContributionLog {
         if (objectionReason[key] == 0) revert NoObjection();
         delete objectionReason[key];
         objectionCount[_batches[batch].app][entry.circle][entry.helper] -= 1;
+        objectionsMade[_batches[batch].app][entry.circle][entry.helped] -= 1;
         emit ObjectionWithdrawn(batch, key);
+    }
+
+    /// @notice After the circle talked it through, the app server writes down the outcome
+    ///         (a fingerprint of the written outcome). The hold ends: the entry counts, or it never does.
+    ///         The objection stays in the counts, so patterns remain visible.
+    function settleObjection(
+        uint256 batch,
+        Entry calldata entry,
+        bytes32[] calldata proof,
+        bytes32 outcome,
+        bool counts
+    ) external {
+        bytes32 key = _prove(batch, entry, proof);
+        if (msg.sender != _apps[_batches[batch].app].server) revert NotAppServer();
+        if (outcome == 0) revert NeedsReason();
+        if (objectionReason[key] == 0) revert NoObjection();
+        delete objectionReason[key];
+        if (!counts) rejectedBy[key] = outcome;
+        emit ObjectionSettled(batch, key, outcome, counts);
     }
 
     // ---------------------------------------------------------------- moving networks
@@ -219,6 +257,13 @@ contract ContributionLog {
         emit Objected(batch, entry, helper, circle, reason);
     }
 
+    /// @notice Copy an entry that a circle conversation decided doesn't count.
+    function importRejection(bytes32 entry, bytes32 outcome) external {
+        _importer();
+        if (outcome == 0) revert NeedsReason();
+        rejectedBy[entry] = outcome;
+    }
+
     /// @notice Close importing for good.
     function closeImport() external {
         _importer();
@@ -241,8 +286,11 @@ contract ContributionLog {
         if (!helperIn || !circles.wasMember(entry.circle, entry.helped)) {
             return Status.NotInCircle;
         }
+        if (entry.helper == entry.helped) return Status.SelfHelp;
         if (!_asked(b, entry, request)) return Status.NoRequest;
-        if (objectionReason[entryKey(batch, entry)] != 0) return Status.OnHold;
+        bytes32 key = entryKey(batch, entry);
+        if (rejectedBy[key] != 0) return Status.Rejected;
+        if (objectionReason[key] != 0) return Status.OnHold;
         if (block.timestamp < b.anchoredAt + OBJECTION_WINDOW) return Status.Waiting;
         return Status.Confirmed;
     }
@@ -253,6 +301,12 @@ contract ContributionLog {
         return keccak256(
             bytes.concat(keccak256(abi.encode(entry.circle, entry.helper, entry.helped, entry.request, entry.details)))
         );
+    }
+
+    /// @notice What counting tools count once: the same helper, person helped and request, whatever
+    ///         the details or how many times an app logged it.
+    function countKey(Entry calldata entry) public pure returns (bytes32) {
+        return keccak256(abi.encode(entry.circle, entry.helper, entry.helped, entry.request));
     }
 
     function entryKey(uint256 batch, Entry calldata entry) public pure returns (bytes32) {
