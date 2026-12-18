@@ -4,6 +4,7 @@ Accepted decisions about Society4's foundations, newest first. Each line links t
 
 | Date | Decision | Where |
 |---|---|---|
+| 2026-12-18 | Account safety: only the 4 or 5 recovery approvers a person names can approve (replaces "4 members with shared history"); backup recovery waits 48 hours; key changes and approver changes wait 14 days; everything can be cancelled and alerts the owner; a recovery wipes and locks the backup for 14 days; a fraud ruling freezes first and approvers are judged one by one. | Founder decision, fix plan D3 |
 | 2026-12-16 | Privacy and security: GDPR basics for every app; hosting region set per instance (Belgian instance: EU); analytics only to improve apps (PostHog, EU or self-hosted), no ad or tracking tools; apps own their databases; basic profile on the central login; one opt-in sharing switch for apps in shared circles with per-app opt-out; shared event channel apps must obey; enforcement in three levels (severe, moderate, minor) with public rulings and appeal by RFC; SECURITY.md and automatic dependency scans. | Founder decision |
 | 2026-12-16 | Governance foundations: EUPL-1.2 license, DCO sign-off (no CLA), Contributor Covenant 2.1 in NL/FR/DE/EN, RFC process, charter with subsidiarity, growing odd number of seats, voting from 1,000 members, ~5% public-vote threshold, language policy. | Founder decision, this pull request |
 | 2026-12-16 | Every logged contribution starts from a request; recurring help (rotations) creates its requests automatically; silence counts as yes only inside a request. | Founder decision |
