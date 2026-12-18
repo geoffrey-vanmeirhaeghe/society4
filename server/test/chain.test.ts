@@ -39,6 +39,7 @@ const circlesAbi = parseAbi([
 ]);
 const logAbi = parseAbi([
   "function registerApp(address server) returns (uint256)",
+  "function setAppStatus(uint256 app, uint8 status)",
   "struct Entry { uint256 circle; uint256 helper; uint256 helped; bytes32 request; bytes32 details; }",
   "struct RequestRef { uint256 batch; bytes32[] proof; }",
   "function status(uint256 batch, Entry entry, bytes32[] proof, RequestRef request) view returns (uint8)",
@@ -80,6 +81,7 @@ describe.skipIf(!hasAnvil)("on a local chain", { timeout: 30_000 }, () => {
 
     await write(ADMIN, identity, identityAbi, "addFounder", [privateKeyToAccount(LEAD).address]);
     await write(LEAD, log, logAbi, "registerApp", [privateKeyToAccount(SERVER).address]);
+    await write(ADMIN, log, logAbi, "setAppStatus", [1n, 1]); // the core team approves it
 
     // People 2 (Bob) and 3 (Carol) form circle 1.
     await write(ADMIN, identity, identityAbi, "addFounder", [privateKeyToAccount(BOB).address]);

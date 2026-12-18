@@ -31,6 +31,7 @@ const abi = parseAbi([
   "function accept(uint256 circle)",
   "function leave(uint256 circle)",
   "function registerApp(address server) returns (uint256)",
+  "function setAppStatus(uint256 app, uint8 status)",
   "function anchor(bytes32 root, uint64 windowStart, uint64 windowEnd, uint32 leaves) returns (uint256)",
   "struct Entry { uint256 circle; uint256 helper; uint256 helped; bytes32 request; bytes32 details; }",
   "function object(uint256 batch, Entry entry, bytes32[] proof, bytes32 reason)",
@@ -107,6 +108,7 @@ describe.skipIf(!hasAnvil)("moving to a new network", { timeout: 60_000 }, () =>
     const reqLeaf = keccak256(keccak256(encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }, { type: "bytes32" }], [1n, 1n, request])));
     await oldNet.send(SERVER, requestLog, "anchor", [reqLeaf, t - 100n, t - 50n, 1]);
     await oldNet.send(ANN, contributionLog, "registerApp", [addr(SERVER)]);
+    await oldNet.send(ADMIN, contributionLog, "setAppStatus", [1n, 1]);
     const entry = { circle: 1n, helper: 3n, helped: 1n, request, details: keccak256("0x03") };
     const leaf = (await oldNet.pub.readContract({ address: contributionLog, abi, functionName: "leaf", args: [entry] })) as Hex;
     await oldNet.send(SERVER, contributionLog, "anchor", [1n, leaf, t - 40n, t - 10n, 1], anchorEntries);

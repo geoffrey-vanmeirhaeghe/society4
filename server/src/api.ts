@@ -7,6 +7,7 @@ import type { Db } from "./db.js";
 import { parseEvent, recordEvent, verifySignature } from "./login-events.js";
 import type { Signer, Subscriber } from "./events.js";
 import { peopleRoutes, type PersonVerifier } from "./people-api.js";
+import type { FastifyRequest } from "fastify";
 import { requestRoutes, type RequestDeps } from "./requests-api.js";
 
 export interface ApiDeps {
@@ -22,6 +23,32 @@ export interface ApiDeps {
   people?: { db: Db; verify: PersonVerifier };
   /** The shared request service (backbone only). */
   requests?: RequestDeps;
+  /**
+   * Who may make this server pay fees. With it, creating a wallet or relaying an action needs a
+   * Society4 login, each person has an hourly limit, and the whole server a daily one.
+   */
+  chainLimits?: { verify: PersonVerifier; perPersonPerHour: number; perDay: number };
+}
+
+/** Counts paid calls: per person per hour, and for the whole server per day. In memory. */
+export class FeeLimiter {
+  private hours = new Map<string, number[]>();
+  private day = { start: 0, count: 0 };
+  constructor(
+    private perPersonPerHour: number,
+    private perDay: number,
+  ) {}
+  /** Undefined when allowed (and counted), otherwise why not. */
+  take(person: string, now = Date.now()): string | undefined {
+    if (now - this.day.start >= 86_400_000) this.day = { start: now, count: 0 };
+    if (this.day.count >= this.perDay) return "this server reached its daily limit; try again tomorrow";
+    const recent = (this.hours.get(person) ?? []).filter((t) => now - t < 3_600_000);
+    if (recent.length >= this.perPersonPerHour) return "too many actions this hour; try again later";
+    recent.push(now);
+    this.hours.set(person, recent);
+    this.day.count += 1;
+    return undefined;
+  }
 }
 
 const hex32 = (v: unknown): v is Hex => isHex(v) && v.length === 66;
@@ -67,10 +94,31 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     });
   }
 
+  const limiter = deps.chainLimits ? new FeeLimiter(deps.chainLimits.perPersonPerHour, deps.chainLimits.perDay) : undefined;
   app.register(async (chainRoutes) => {
     chainRoutes.addHook("onRequest", async (_req, reply) => {
       if (!deps.chain) return reply.code(503).send({ error: "chain not configured" });
     });
+    if (deps.chainLimits) {
+      const { verify } = deps.chainLimits;
+      chainRoutes.addHook("preHandler", async (req: FastifyRequest, reply) => {
+        const [scheme, token] = (req.headers.authorization ?? "").split(" ");
+        let person: string;
+        try {
+          if (scheme !== "Bearer" || !token) throw new Error();
+          person = await verify(token);
+        } catch {
+          return reply.code(401).send({ error: "log in with Society4" });
+        }
+        // Asking for a challenge costs nothing; creating a wallet or relaying does.
+        if (req.url.startsWith("/actions/challenge")) return;
+        const refused = limiter!.take(person);
+        if (refused) {
+          req.log.warn({ person }, refused);
+          return reply.code(429).send({ error: refused });
+        }
+      });
+    }
 
     /** Create (or find) the hidden wallet for a passkey's public key. */
     chainRoutes.post<{ Body: { qx: string; qy: string } }>("/wallets", async (req, reply) => {

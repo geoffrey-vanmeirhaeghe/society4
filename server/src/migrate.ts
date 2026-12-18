@@ -54,6 +54,8 @@ export const migrationAbi = parseAbi([
   "function appInfo(uint256 id) view returns (App)",
   "function objectionReason(bytes32 entry) view returns (bytes32)",
   "function importApp(App a) returns (uint256)",
+  "function appStatus(uint256 app) view returns (uint8)",
+  "function importAppStatus(uint256 app, uint8 status)",
   "function importObjection(uint256 batch, bytes32 entry, uint256 circle, uint256 helper, bytes32 reason)",
   "event Objected(uint256 indexed batch, bytes32 indexed entry, uint256 indexed helper, uint256 circle, bytes32 reason)",
   "event ObjectionSettled(uint256 indexed batch, bytes32 indexed entry, bytes32 outcome, bool counts)",
@@ -94,7 +96,7 @@ export interface Snapshot {
   circles: { agreement: Hex; createdAt: string; creator: string; joinRule?: number; guestTime?: string }[];
   circleHistory: ["join" | "leave", string, string][]; // in the order it happened: [what, circle, person]
   requestBatches: { root: Hex; windowStart: string; windowEnd: string; anchoredAt: string; leaves: number }[];
-  apps: { owner: string; server: Address; conversationThreshold: number; lastWindowEnd: string }[];
+  apps: { owner: string; server: Address; conversationThreshold: number; lastWindowEnd: string; status?: number }[];
   batches: { app: string; root: Hex; windowStart: string; windowEnd: string; anchoredAt: string; entries: number }[];
   objections: { batch: string; entry: Hex; circle: string; helper: string; reason: Hex }[];
   /** Entries a circle conversation decided don't count: [entry key, outcome]. */
@@ -171,7 +173,13 @@ export async function snapshot(client: PublicClient, c: Contracts, fromBlock = 0
   const apps: Snapshot["apps"] = [];
   for (let i = 1; i <= (await count(c.contributionLog, "appCount")); i++) {
     const a = await read<{ owner: bigint; server: Address; conversationThreshold: number; lastWindowEnd: bigint }>(c.contributionLog, "appInfo", [BigInt(i)]);
-    apps.push({ owner: s(a.owner), server: a.server, conversationThreshold: a.conversationThreshold, lastWindowEnd: s(a.lastWindowEnd) });
+    apps.push({
+      owner: s(a.owner),
+      server: a.server,
+      conversationThreshold: a.conversationThreshold,
+      lastWindowEnd: s(a.lastWindowEnd),
+      status: await read<number>(c.contributionLog, "appStatus", [BigInt(i)]),
+    });
   }
   const batches: Snapshot["batches"] = [];
   const batchCount = Number(await read<bigint>(c.contributionLog, "batchCount", [], entryBatchAbi));
@@ -286,10 +294,17 @@ export async function replay(
     ]);
   }
   const haveApps = Number(await read<bigint>(c.contributionLog, "appCount"));
-  for (const a of snap.apps.slice(haveApps)) {
-    await send(c.contributionLog, "importApp", [
-      { owner: BigInt(a.owner), server: a.server, conversationThreshold: a.conversationThreshold, lastWindowEnd: BigInt(a.lastWindowEnd) },
-    ]);
+  for (const [i, a] of snap.apps.entries()) {
+    if (i >= haveApps) {
+      await send(c.contributionLog, "importApp", [
+        { owner: BigInt(a.owner), server: a.server, conversationThreshold: a.conversationThreshold, lastWindowEnd: BigInt(a.lastWindowEnd) },
+      ]);
+    }
+    // Imported apps start active; copy any other status (pending, paused, closed).
+    const status = a.status ?? 1;
+    if (status !== 1 && (await read<number>(c.contributionLog, "appStatus", [BigInt(i + 1)])) !== status) {
+      await send(c.contributionLog, "importAppStatus", [BigInt(i + 1), status]);
+    }
   }
   const haveBatches = Number(await client.readContract({ address: c.contributionLog, abi: entryBatchAbi, functionName: "batchCount" }));
   for (const b of snap.batches.slice(haveBatches)) {

@@ -48,6 +48,8 @@ Each hour, everyone who asked becomes a leaf `(circle, person, request fingerpri
 | `S4_REQUEST_LOG` | Backbone only: the `RequestLog` contract. Turns on the request service (with the login settings). |
 | `S4_PASSKEY_RP_ID` | Backbone only: the domain the Society4 passkeys belong to (e.g. `society4.be`). |
 | `S4_PASSKEY_ORIGINS` | Backbone only: comma-separated web origins of Society4 apps whose passkey signatures count. |
+| `S4_ACCEPTED_CLIENTS` | Backbone only: login client ids of the approved apps whose login tokens the backbone accepts, comma-separated. A token made for any other app is refused. Empty: none. |
+| `S4_ACTIONS_PER_HOUR`, `S4_ACTIONS_PER_DAY` | With the login on, creating a wallet or relaying an action needs a login; these cap how many per person per hour (default 30) and for the whole server per day (default 2000), so nobody can drain the fee wallet. |
 
 ## Run it
 

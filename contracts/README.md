@@ -50,7 +50,8 @@ Small groups that help each other. A person can be in many circles.
 
 A record of who helped whom, built to scale to millions of people.
 
-- An app team registers its app and the key its server uses.
+- An app team registers its app and the key its server uses. The owner can hand the app over to another member.
+- **An app can only log once it is approved.** Automatic checks come first (open source and public code, a build that matches it, limited permissions). Then the reviewer pool (`src/ReviewerPool.sol`, a system app) decides: any 2 trusted reviewers approve or resume an app, any 1 can pause it at once, and closing it for good takes 2. Until the pool has reviewers, the core team approves. The core team can always pause. A paused app can't log; entries of a closed app never count.
 - The app server collects entries ("in this circle, Bob helped Carol", plus a fingerprint of the details) and puts one fingerprint (Merkle root) per time window on-chain. Windows can't overlap or be in the future.
 - Any entry can be proven against its batch fingerprint.
 - The person who was helped has 7 days to object. Silence counts as yes.

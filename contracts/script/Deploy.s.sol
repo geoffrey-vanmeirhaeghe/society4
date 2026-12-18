@@ -6,6 +6,7 @@ import {Identity} from "../src/Identity.sol";
 import {Circles} from "../src/Circles.sol";
 import {RequestLog} from "../src/RequestLog.sol";
 import {ContributionLog} from "../src/ContributionLog.sol";
+import {ReviewerPool} from "../src/ReviewerPool.sol";
 import {PasskeyAccountFactory} from "../src/wallet/PasskeyAccountFactory.sol";
 
 /// @title Deploy the Society4 backbone
@@ -29,6 +30,7 @@ contract Deploy is Script {
         address requestLog;
         address contributionLog;
         address passkeyFactory;
+        address reviewerPool;
     }
 
     function run() external returns (Deployment memory d) {
@@ -45,6 +47,10 @@ contract Deploy is Script {
             abi.encodePacked(type(ContributionLog).creationCode, abi.encode(d.identity, d.circles, d.requestLog))
         );
         d.passkeyFactory = _deploy(type(PasskeyAccountFactory).creationCode);
+        // The reviewer pool is deployed but not switched on: until it has reviewers, the core team
+        // approves apps. Switch it on with ContributionLog.setReviewerPool once 2 reviewers are added.
+        d.reviewerPool =
+            _deploy(abi.encodePacked(type(ReviewerPool).creationCode, abi.encode(d.identity, d.contributionLog)));
 
         Identity identity = Identity(d.identity);
         // The request service key can move later (RequestLog.setServer); keep what's live.
@@ -78,7 +84,8 @@ contract Deploy is Script {
         vm.serializeAddress(k, "circles", d.circles);
         vm.serializeAddress(k, "requestLog", d.requestLog);
         vm.serializeAddress(k, "contributionLog", d.contributionLog);
-        string memory json = vm.serializeAddress(k, "passkeyFactory", d.passkeyFactory);
+        vm.serializeAddress(k, "passkeyFactory", d.passkeyFactory);
+        string memory json = vm.serializeAddress(k, "reviewerPool", d.reviewerPool);
         if (block.chainid != 31337) {
             vm.writeJson(json, string.concat(vm.projectRoot(), "/deployments/", vm.toString(block.chainid), ".json"));
         }
@@ -87,5 +94,6 @@ contract Deploy is Script {
         console.log("S4_REQUEST_LOG=%s", d.requestLog);
         console.log("S4_CONTRIBUTION_LOG=%s", d.contributionLog);
         console.log("S4_PASSKEY_FACTORY=%s", d.passkeyFactory);
+        console.log("S4_REVIEWER_POOL=%s", d.reviewerPool);
     }
 }

@@ -119,6 +119,8 @@ services:
       S4_LOGIN_EVENTS_SECRET: dev-only-login-events-secret-0123456789
       S4_LOGIN_CLIENT_SECRET: dev-only-backbone-client-secret-0123456789
       S4_PASSKEY_ORIGINS: http://localhost:3000
+      # The example app's login client: the only app whose tokens this local backbone accepts.
+      S4_ACCEPTED_CLIENTS: my-app
       S4_PASSKEY_RP_ID: localhost
       S4_BATCH_EVERY_MS: "60000"
     ports:

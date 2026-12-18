@@ -5,10 +5,13 @@
 set -eu
 RPC=${RPC:-http://chain:8545}
 OUT=${OUT:-/shared}
-# anvil's well-known test accounts: #0 is the core team (admin), #1 is the backbone server.
+# anvil's well-known test accounts: #0 is the core team (admin), #1 is the backbone server,
+# #2 is the person who leads the backbone's app team. A server is never a member itself.
 ADMIN_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
 SERVER_KEY=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
 SERVER=$(cast wallet address --private-key $SERVER_KEY)
+LEAD_KEY=0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a
+LEAD=$(cast wallet address --private-key $LEAD_KEY)
 
 git config --global --add safe.directory '*' 2>/dev/null || true
 
@@ -32,12 +35,16 @@ grep -q "S4_IDENTITY=" /tmp/deploy.log || { cat /tmp/deploy.log; exit 1; }
 grep -oE "S4_[A-Z_]+=0x[0-9a-fA-F]{40}" /tmp/deploy.log > /tmp/s4-chain.env
 . /tmp/s4-chain.env
 
-# The backbone needs to be a member to register as an app (founding is open on a fresh chain).
-if [ "$(cast call $S4_IDENTITY 'idOf(address)(uint256)' $SERVER --rpc-url $RPC)" = "0" ]; then
-  cast send $S4_IDENTITY 'addFounder(address)' $SERVER --private-key $ADMIN_KEY --rpc-url $RPC >/dev/null
+# The app team lead (a person, founding is open on a fresh chain) registers the backbone as an
+# app with the server's key, and the core team approves it (no reviewer pool yet).
+if [ "$(cast call $S4_IDENTITY 'idOf(address)(uint256)' $LEAD --rpc-url $RPC)" = "0" ]; then
+  cast send $S4_IDENTITY 'addFounder(address)' $LEAD --private-key $ADMIN_KEY --rpc-url $RPC >/dev/null
 fi
 if [ "$(cast call $S4_CONTRIBUTION_LOG 'appCount()(uint256)' --rpc-url $RPC)" = "0" ]; then
-  cast send $S4_CONTRIBUTION_LOG 'registerApp(address)' $SERVER --private-key $SERVER_KEY --rpc-url $RPC >/dev/null
+  cast send $S4_CONTRIBUTION_LOG 'registerApp(address)' $SERVER --private-key $LEAD_KEY --rpc-url $RPC >/dev/null
+fi
+if [ "$(cast call $S4_CONTRIBUTION_LOG 'appStatus(uint256)(uint8)' 1 --rpc-url $RPC)" = "0" ]; then
+  cast send $S4_CONTRIBUTION_LOG 'setAppStatus(uint256,uint8)' 1 1 --private-key $ADMIN_KEY --rpc-url $RPC >/dev/null
 fi
 echo "S4_APP_ID=1" >> /tmp/s4-chain.env
 cp /tmp/s4-chain.env $OUT/chain.env

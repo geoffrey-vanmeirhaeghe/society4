@@ -49,6 +49,12 @@ S4_PASSKEY_FACTORY=
 
 # Web addresses of Society4 apps whose passkey signatures count, comma-separated.
 S4_PASSKEY_ORIGINS=
+# Login client ids of the approved apps whose login tokens the backbone accepts, comma-separated.
+# Empty: no app can act for people at the backbone yet. Add an app only once it was approved.
+S4_ACCEPTED_CLIENTS=
+# Limits on the fees this server pays: actions per person per hour, and per day for everyone.
+S4_ACTIONS_PER_HOUR=30
+S4_ACTIONS_PER_DAY=2000
 # Set to 1 once config/subscribers.json lists the apps that hear about shared events.
 S4_EVENT_SUBSCRIBERS=
 # Email for important notifications (an EU provider), e.g. smtps://user:pass@smtp.example.eu:465

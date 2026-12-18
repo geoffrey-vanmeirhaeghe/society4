@@ -9,7 +9,7 @@ Everything public on-chain, keeping every number the same:
 - people (key, membership, when they joined, backup key, frozen or not, named recovery approvers), vouches, identity plugins
 - circles, their agreement fingerprint and joining rule, and every join and leave in the order it happened (so shared history stays exactly the same)
 - request fingerprints and contribution fingerprints, with their original times (so the 7 days to object keep their meaning)
-- objections that are still standing, and entries a circle conversation decided don't count
+- app review status (pending, active, paused, closed), objections that are still standing, and entries a circle conversation decided don't count
 
 Not moved: open polls and removal polls (they restart), open invites, guests, recoveries, key changes and approver changes in progress (they restart), and anything already withdrawn. Off-chain data stays in each app's own database; batch numbers don't change, so it keeps pointing at the right place.
 
