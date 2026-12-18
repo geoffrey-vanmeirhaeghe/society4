@@ -7,11 +7,11 @@ Chiado is only for testing. Before any real use, the backbone moves to Gnosis (i
 Everything public on-chain, keeping every number the same:
 
 - people (key, membership, when they joined, backup key, frozen or not, named recovery approvers), vouches, identity plugins
-- circles, their agreement fingerprint, and every join and leave in the order it happened (so shared history stays exactly the same)
+- circles, their agreement fingerprint and joining rule, and every join and leave in the order it happened (so shared history stays exactly the same)
 - request fingerprints and contribution fingerprints, with their original times (so the 7 days to object keep their meaning)
 - objections that are still standing
 
-Not moved: open polls (they restart), open invites, recoveries, key changes and approver changes in progress (they restart), and anything already withdrawn. Off-chain data stays in each app's own database; batch numbers don't change, so it keeps pointing at the right place.
+Not moved: open polls and removal polls (they restart), open invites, guests, recoveries, key changes and approver changes in progress (they restart), and anything already withdrawn. Off-chain data stays in each app's own database; batch numbers don't change, so it keeps pointing at the right place.
 
 Hidden wallets need no moving: the wallet factory has the same address on both networks, so each passkey's wallet has the same address too. It is created on the new network the first time it's used. (Someone who switched to a new passkey on the test network signs once with their old one, or uses recovery.)
 
