@@ -28,6 +28,7 @@ services:
       - ../contracts:/contracts
       - ./deploy.sh:/dev-setup/deploy.sh:ro
       - shared:/shared
+      - solc-cache:/root/.svm
     depends_on:
       chain:
         condition: service_healthy
@@ -137,6 +138,7 @@ services:
       retries: 40
 
 volumes:
+  solc-cache:
   chain-data:
   login-db:
   db-data:
