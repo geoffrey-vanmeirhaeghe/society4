@@ -33,49 +33,96 @@ export function fromPool(pool: Pool): Db {
   };
 }
 
+/**
+ * Tables from before the phase 1 redesign (#72): wallets, vouching, the request service and the old
+ * contribution entries. They held test data only, so the first start after the redesign drops them.
+ */
+const OLD_TABLES = [
+  "done_challenges", "request_helpers", "request_askers", "requests", "schedule_agreements", "schedules",
+  "request_batches", "entries", "batches", "passkeys", "people", "chain_cursors",
+];
+const SCHEMA_VERSION = 2;
+
 export const SCHEMA = `
-CREATE TABLE IF NOT EXISTS batches (
-  id            SERIAL PRIMARY KEY,
-  window_start  TIMESTAMPTZ NOT NULL,
-  window_end    TIMESTAMPTZ NOT NULL,
-  root          TEXT NOT NULL,
-  entry_count   INTEGER NOT NULL,
-  tree          JSONB NOT NULL,
-  chain_batch   BIGINT,
-  tx_hash       TEXT,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE IF NOT EXISTS entries (
-  id            SERIAL PRIMARY KEY,
-  circle_id     NUMERIC(78) NOT NULL,
-  helper_id     NUMERIC(78) NOT NULL,
-  helped_id     NUMERIC(78) NOT NULL,
-  request_hash  TEXT NOT NULL,
-  details_enc   TEXT NOT NULL,
-  details_hash  TEXT NOT NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  batch_id      INTEGER REFERENCES batches(id),
-  leaf_index    INTEGER
-);
-
-CREATE INDEX IF NOT EXISTS entries_unbatched ON entries (created_at) WHERE batch_id IS NULL;
-
--- People known from the Society4 login. Only ids and public keys: no names, no email.
+-- People known from the Society4 login, and their Society4 number. Only the login id and the number:
+-- no names, no email. Deleting the row deletes the link between a person and their number.
 CREATE TABLE IF NOT EXISTS people (
-  person_id     TEXT PRIMARY KEY,
-  wallet        TEXT,
+  login_id      TEXT PRIMARY KEY,
+  number        BIGSERIAL UNIQUE,
   login_synced  BOOLEAN NOT NULL DEFAULT false,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS passkeys (
-  credential_id TEXT PRIMARY KEY,
-  person_id     TEXT NOT NULL REFERENCES people(person_id) ON DELETE CASCADE,
-  qx            TEXT NOT NULL,
-  qy            TEXT NOT NULL,
+-- Apps register themselves. Their key is only kept as a hash.
+CREATE TABLE IF NOT EXISTS apps (
+  id             BIGSERIAL PRIMARY KEY,
+  name           TEXT NOT NULL,
+  team           TEXT NOT NULL,
+  code_url       TEXT NOT NULL,
+  login_client   TEXT NOT NULL UNIQUE,  -- the client id its users log in with
+  key_hash       TEXT NOT NULL UNIQUE,
+  paused         BOOLEAN NOT NULL DEFAULT false,
+  reviewed_at    TIMESTAMPTZ,
+  on_chain       BOOLEAN NOT NULL DEFAULT false,  -- registered in the log
+  chain_paused   BOOLEAN NOT NULL DEFAULT false,  -- what the log says
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Who logged in to which app. An app can only name these people.
+CREATE TABLE IF NOT EXISTS app_people (
+  app_id        BIGINT NOT NULL REFERENCES apps(id),
+  number        BIGINT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (app_id, number)
+);
+
+-- Circles, as their app last described them.
+CREATE TABLE IF NOT EXISTS circles (
+  id            BIGSERIAL PRIMARY KEY,
+  app_id        BIGINT NOT NULL REFERENCES apps(id),
+  agreement     TEXT NOT NULL,
+  members       JSONB NOT NULL,
+  guests        JSONB NOT NULL,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- One window on-chain. Its id is the batch number in the log.
+CREATE TABLE IF NOT EXISTS batches (
+  id            INTEGER PRIMARY KEY,
+  window_start  TIMESTAMPTZ NOT NULL,
+  window_end    TIMESTAMPTZ NOT NULL,
+  tx_hash       TEXT,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Everything an app sent, in order, until it is written on-chain (and kept after, for proofs and moves).
+CREATE TABLE IF NOT EXISTS circle_updates (
+  id            BIGSERIAL PRIMARY KEY,
+  circle_id     BIGINT NOT NULL REFERENCES circles(id),
+  app_id        BIGINT NOT NULL REFERENCES apps(id),
+  agreement     TEXT NOT NULL,
+  members       JSONB NOT NULL,
+  guests        JSONB NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  batch_id      INTEGER REFERENCES batches(id)
+);
+
+CREATE TABLE IF NOT EXISTS contributions (
+  id            BIGSERIAL PRIMARY KEY,
+  circle_id     BIGINT NOT NULL REFERENCES circles(id),
+  app_id        BIGINT NOT NULL REFERENCES apps(id),
+  at            TIMESTAMPTZ NOT NULL,
+  ref           TEXT NOT NULL,
+  requestors    JSONB NOT NULL,
+  contributors  JSONB NOT NULL,
+  split         JSONB NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  batch_id      INTEGER REFERENCES batches(id)
+);
+
+CREATE INDEX IF NOT EXISTS circle_updates_open ON circle_updates (created_at) WHERE batch_id IS NULL;
+CREATE INDEX IF NOT EXISTS contributions_open ON contributions (created_at) WHERE batch_id IS NULL;
+CREATE INDEX IF NOT EXISTS contributions_app ON contributions (app_id);
 
 -- The shared event channel: what happened, and who still has to hear about it.
 CREATE TABLE IF NOT EXISTS events (
@@ -126,94 +173,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS notifications_due ON notifications (next_at) WHERE sent_at IS NULL AND gave_up_at IS NULL;
 
--- The shared request service. Every contribution starts from a request: one person asks, several
--- ask together, or a rotation the circle agreed on asks on their behalf. Details are encrypted,
--- only a salted fingerprint goes on-chain, one leaf per person who asked.
-CREATE TABLE IF NOT EXISTS request_batches (
-  id            SERIAL PRIMARY KEY,
-  window_start  TIMESTAMPTZ NOT NULL,
-  window_end    TIMESTAMPTZ NOT NULL,
-  root          TEXT NOT NULL,
-  leaf_count    INTEGER NOT NULL,
-  tree          JSONB NOT NULL,
-  chain_batch   BIGINT,
-  tx_hash       TEXT,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE IF NOT EXISTS schedules (
-  id            BIGSERIAL PRIMARY KEY,
-  circle_id     NUMERIC(78) NOT NULL,
-  details_enc   TEXT NOT NULL,
-  members       JSONB NOT NULL,         -- rotation order: [{ loginId, personId }]
-  every_days    INTEGER NOT NULL,
-  next_at       TIMESTAMPTZ NOT NULL,
-  next_turn     INTEGER NOT NULL DEFAULT 0,
-  state         TEXT NOT NULL DEFAULT 'waiting', -- waiting (for everyone's yes), active, stopped
-  created_by    TEXT NOT NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE IF NOT EXISTS schedule_agreements (
-  schedule_id   BIGINT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
-  login_id      TEXT NOT NULL,
-  PRIMARY KEY (schedule_id, login_id)
-);
-
-CREATE TABLE IF NOT EXISTS requests (
-  id             BIGSERIAL PRIMARY KEY,
-  circle_id      NUMERIC(78) NOT NULL,
-  fingerprint    TEXT NOT NULL UNIQUE,
-  details_enc    TEXT NOT NULL,
-  helpers_needed INTEGER NOT NULL DEFAULT 1,
-  state          TEXT NOT NULL DEFAULT 'open', -- open, full, done, cancelled
-  schedule_id    BIGINT REFERENCES schedules(id) ON DELETE SET NULL,
-  created_by     TEXT NOT NULL,
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE IF NOT EXISTS request_askers (
-  request_id    BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
-  login_id      TEXT NOT NULL,
-  person_id     NUMERIC(78) NOT NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  batch_id      INTEGER REFERENCES request_batches(id),
-  leaf_index    INTEGER,
-  PRIMARY KEY (request_id, login_id)
-);
-
-CREATE INDEX IF NOT EXISTS request_askers_unbatched ON request_askers (created_at) WHERE batch_id IS NULL;
-
-CREATE TABLE IF NOT EXISTS request_helpers (
-  request_id    BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
-  login_id      TEXT NOT NULL,
-  person_id     NUMERIC(78) NOT NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  done_at       TIMESTAMPTZ,
-  PRIMARY KEY (request_id, login_id)
-);
-
--- "I did it" challenges handed to a helper's phone. Each can be signed once, within 10 minutes.
-CREATE TABLE IF NOT EXISTS done_challenges (
-  challenge     TEXT PRIMARY KEY,
-  request_id    BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
-  login_id      TEXT NOT NULL,
-  expires_at    TIMESTAMPTZ NOT NULL
-);
-
--- Rotations an app set to count by themselves: a turn is logged automatically some hours after it,
--- unless the host or someone it was for said it didn't happen. Added after the first release.
-ALTER TABLE schedules ADD COLUMN IF NOT EXISTS auto_after_hours INTEGER;
-ALTER TABLE requests ADD COLUMN IF NOT EXISTS auto_confirm_at TIMESTAMPTZ;
-CREATE INDEX IF NOT EXISTS requests_auto_due ON requests (auto_confirm_at) WHERE state = 'full' AND auto_confirm_at IS NOT NULL;
-
 -- Login messages already handled, so a repeated message does nothing.
--- How far the backbone has read the chain, per watcher (e.g. account alerts).
-CREATE TABLE IF NOT EXISTS chain_cursors (
-  name          TEXT PRIMARY KEY,
-  block         NUMERIC(78) NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS login_events (
   id            TEXT PRIMARY KEY,
   received_at   TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -221,7 +181,14 @@ CREATE TABLE IF NOT EXISTS login_events (
 `;
 
 export async function migrate(db: Db): Promise<void> {
+  await db.query("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
+  const { rows } = await db.query<{ version: number }>("SELECT max(version) AS version FROM schema_version");
+  const version = rows[0]?.version ?? 0;
+  if (version < SCHEMA_VERSION) {
+    for (const t of OLD_TABLES) await db.query(`DROP TABLE IF EXISTS ${t} CASCADE`);
+  }
   for (const statement of SCHEMA.split(";").map((s) => s.trim()).filter(Boolean)) {
     await db.query(statement);
   }
+  if (version < SCHEMA_VERSION) await db.query("INSERT INTO schema_version (version) VALUES ($1)", [SCHEMA_VERSION]);
 }

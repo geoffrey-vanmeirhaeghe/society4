@@ -2,42 +2,13 @@
 
 Chiado is only for testing. Before any real use, the backbone moves to Gnosis (issue #13). Chiado can also be reset, which needs the same steps.
 
-## What moves
+The backbone keeps every app, circle update and contribution object in its own database, and the chain only holds a public copy. So moving is just writing that copy again:
 
-Everything public on-chain, keeping every number the same:
+1. Deploy the log on the new network (`contracts/README.md`). With the same deploy key, it gets the same address.
+2. Point the backbone at it (`S4_RPC_URL`, `S4_LOG`) and give its key some xDAI.
+3. Run `npm run migrate` in `server/`. It registers every app again with the same number, then writes every stored batch again, oldest first, with the same windows. The batch numbers stay the same.
+4. Pause again what was paused. The migrate step does this for you.
 
-- people (key, membership, when they joined, backup key, frozen or not, named recovery approvers), vouches, identity plugins
-- circles, their agreement fingerprint and joining rule, and every join and leave in the order it happened (so shared history stays exactly the same)
-- request fingerprints and contribution fingerprints, with their original times (so the 7 days to object keep their meaning)
-- app review status (pending, active, paused, closed), objections that are still standing, and entries a circle conversation decided don't count
+Anyone can compare the old and new network: the same apps, circles and contributions, in the same windows.
 
-Not moved: open polls and removal polls (they restart), open invites, guests, recoveries, key changes and approver changes in progress (they restart), and anything already withdrawn. Off-chain data stays in each app's own database; batch numbers don't change, so it keeps pointing at the right place.
-
-Hidden wallets need no moving: the wallet factory has the same address on both networks, so each passkey's wallet has the same address too. It is created on the new network the first time it's used. (Someone who switched to a new passkey on the test network signs once with their old one, or uses recovery.)
-
-## How it stays honest
-
-Importing is only possible on a fresh deployment, only by the core team, and it is **closed for good** at the end. A normal deployment closes it right away. Anyone can take a snapshot of both networks and compare them.
-
-## Steps
-
-```sh
-# 1. Take a snapshot of the old network (public data only).
-cd server && npm run build
-npm run migrate -- snapshot --rpc $CHIADO_RPC_URL --deployment ../contracts/deployments/10200.json --out snapshot.json
-
-# 2. Deploy on Gnosis with the same deploy key, keeping importing open.
-cd ../contracts
-KEEP_IMPORT_OPEN=true REQUEST_SERVER=0x... forge script script/Deploy.s.sol --rpc-url gnosis --broadcast --private-key $DEPLOY_KEY
-
-# 3. Copy the snapshot over. This closes importing at the end. Safe to run again if it stops halfway.
-cd ../server
-ADMIN_KEY=$DEPLOY_KEY npm run migrate -- replay --rpc $GNOSIS_RPC_URL --deployment ../contracts/deployments/100.json --snapshot snapshot.json
-
-# 4. Check: the new network must match the snapshot exactly.
-npm run migrate -- verify --rpc $GNOSIS_RPC_URL --deployment ../contracts/deployments/100.json --snapshot snapshot.json
-```
-
-Then point the servers at Gnosis (`S4_RPC_URL` and the addresses from `deployments/100.json`), stop anchoring on Chiado, and the TEST VERSION banner disappears by itself.
-
-Before step 2, the contracts get an independent security review and a small pilot (decided 16 Dec).
+People don't move at all: their Society4 number lives at the login, not on-chain.

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
-// Writes a person's on-chain identity into their login profile. No runtime imports on purpose:
-// the login's own end-to-end test uses this file directly.
-import type { Address } from "viem";
+// What the backbone asks of the login: a person's contact details (for an email), and an account
+// reset by the admin. No runtime imports on purpose: the login's own end-to-end test uses this file.
 
 export interface LoginAdmin {
-  /** Writes the person's on-chain identity into their login profile. */
-  setIdentity(personId: string, wallet: Address): Promise<void>;
+  /**
+   * Admin account reset (#70): removes the person's passkeys and emails them a link to make a new one.
+   * Returns false if the login doesn't know the person.
+   */
+  resetAccount(personId: string): Promise<boolean>;
   /** The person's email and language, read when an email must go out (never stored here). */
   contact(personId: string): Promise<{ email?: string; locale?: string } | undefined>;
 }
@@ -34,19 +36,26 @@ export function keycloakAdmin(opts: { url: string; realm: string; clientId: stri
       const user = (await res.json()) as { email?: string; attributes?: Record<string, string[]> };
       return { email: user.email, locale: user.attributes?.locale?.[0] };
     },
-    async setIdentity(personId, wallet) {
-      const url = `${base}/admin/realms/${opts.realm}/users/${encodeURIComponent(personId)}`;
+    async resetAccount(personId) {
+      const user = `${base}/admin/realms/${opts.realm}/users/${encodeURIComponent(personId)}`;
       const headers = { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" };
-      const res = await fetchFn(url, { headers });
-      if (res.status === 404) return; // deleted in the meantime: nothing to update
-      if (!res.ok) throw new Error(`login user lookup failed (${res.status})`);
-      const user = (await res.json()) as { attributes?: Record<string, string[]> } & Record<string, unknown>;
-      const put = await fetchFn(url, {
+      const res = await fetchFn(`${user}/credentials`, { headers });
+      if (res.status === 404) return false;
+      if (!res.ok) throw new Error(`login credential lookup failed (${res.status})`);
+      const credentials = (await res.json()) as { id: string; type: string }[];
+      for (const c of credentials.filter((c) => c.type.startsWith("webauthn"))) {
+        const del = await fetchFn(`${user}/credentials/${encodeURIComponent(c.id)}`, { method: "DELETE", headers });
+        if (!del.ok && del.status !== 404) throw new Error(`removing a passkey failed (${del.status})`);
+      }
+      // Log out everywhere, then send the email with a link to make a new passkey.
+      await fetchFn(`${user}/logout`, { method: "POST", headers });
+      const mail = await fetchFn(`${user}/execute-actions-email?lifespan=86400`, {
         method: "PUT",
         headers,
-        body: JSON.stringify({ ...user, attributes: { ...(user.attributes ?? {}), society4Identity: [wallet] } }),
+        body: JSON.stringify(["webauthn-register-passwordless"]),
       });
-      if (!put.ok) throw new Error(`login profile update failed (${put.status})`);
+      if (!mail.ok) throw new Error(`the reset email could not be sent (${mail.status})`);
+      return true;
     },
   };
 }

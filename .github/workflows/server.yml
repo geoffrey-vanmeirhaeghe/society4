@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install and check health
         run: |
-          export S4_DATA_KEY=$(openssl rand -base64 32)
+          export S4_ADMIN_KEY=$(openssl rand -base64 32) S4_LOGIN_ISSUER=https://login.example/realms/society4
           docker compose up -d --build --wait
           for i in $(seq 1 30); do curl -sf localhost:3000/health && exit 0; sleep 2; done
           docker compose logs; exit 1

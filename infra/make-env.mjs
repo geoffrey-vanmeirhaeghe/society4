@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Makes infra/.env with fresh random secrets, once. Run on the server (Node 22, no packages needed):
 //   docker run --rm -v "$PWD":/w -w /w node:22-alpine node make-env.mjs society4.be you@example.org
-// It never overwrites an existing .env. Copy S4_DATA_KEY somewhere safe and offline: without it the
-// stored details can't be read, also not from a backup.
+// It never overwrites an existing .env.
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 
@@ -29,32 +28,21 @@ ACME_EMAIL=${email}
 POSTGRES_PASSWORD=${secret()}
 LOGIN_DB_PASSWORD=${secret()}
 LOGIN_ADMIN_PASSWORD=${secret()}
-S4_DATA_KEY=${randomBytes(32).toString("base64")}
+S4_ADMIN_KEY=${secret()}
 S4_LOGIN_EVENTS_SECRET=${secret()}
 S4_LOGIN_CLIENT_SECRET=${secret()}
 S4_EVENTS_SIGNING_KEY=${ed}
 S4_VAPID_PUBLIC_KEY=${vapidPublic}
 S4_VAPID_PRIVATE_KEY=${vapidPrivate}
 
-# Fill in after deploying the contracts (contracts/README.md). Until then the backbone runs without the chain.
+# Fill in after deploying the log (contracts/README.md). Until then the backbone runs without the chain.
 # Chiado (test network): S4_RPC_URL=https://rpc.chiadochain.net
 S4_RPC_URL=
 S4_SERVER_KEY=
-S4_APP_ID=
-S4_IDENTITY=
-S4_CIRCLES=
-S4_REQUEST_LOG=
-S4_CONTRIBUTION_LOG=
-S4_PASSKEY_FACTORY=
+S4_LOG=
 
-# Web addresses of Society4 apps whose passkey signatures count, comma-separated.
-S4_PASSKEY_ORIGINS=
-# Login client ids of the approved apps whose login tokens the backbone accepts, comma-separated.
-# Empty: no app can act for people at the backbone yet. Add an app only once it was approved.
+# Login client ids whose tokens may manage a person's devices and notifications here, comma-separated.
 S4_ACCEPTED_CLIENTS=
-# Limits on the fees this server pays: actions per person per hour, and per day for everyone.
-S4_ACTIONS_PER_HOUR=30
-S4_ACTIONS_PER_DAY=2000
 # Set to 1 once config/subscribers.json lists the apps that hear about shared events.
 S4_EVENT_SUBSCRIBERS=
 # Email for important notifications (an EU provider), e.g. smtps://user:pass@smtp.example.eu:465
@@ -62,4 +50,4 @@ S4_SMTP_URL=
 S4_MAIL_FROM=
 `;
 writeFileSync(".env", env, { mode: 0o600 });
-console.log(`.env written for ${domain}. Now copy S4_DATA_KEY to a safe offline place.`);
+console.log(`.env written for ${domain}. Keep S4_ADMIN_KEY in your password manager: it opens the admin page.`);

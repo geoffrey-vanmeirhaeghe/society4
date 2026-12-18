@@ -27,6 +27,21 @@ export function personVerifier(issuer: string, keys?: JWTVerifyGetKey, clients: 
   };
 }
 
+/**
+ * Checks a login token that a person's app received (signature, issuer, expiry), and that it was
+ * made for that app's login client. Returns the person's login id. An app can't use a token made for
+ * another app, so it can only name people who logged in to it.
+ */
+export function clientTokenVerifier(issuer: string, keys?: JWTVerifyGetKey) {
+  const jwks = keys ?? createRemoteJWKSet(new URL(`${issuer}/protocol/openid-connect/certs`));
+  return async (token: string, client: string) => {
+    const { payload } = await jwtVerify(token, jwks, { issuer, algorithms: ["ES256", "RS256", "EdDSA"], requiredClaims: ["sub", "exp"] });
+    const aud = Array.isArray(payload.aud) ? payload.aud : payload.aud ? [payload.aud] : [];
+    if (payload.azp !== client && !aud.includes(client)) throw new Error("token made for another app");
+    return payload.sub!;
+  };
+}
+
 /** Routes that need a logged-in person. `who(req)` gives their login id. */
 export function withLogin(
   app: FastifyInstance,

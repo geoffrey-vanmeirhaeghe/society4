@@ -14,8 +14,8 @@ login.{$DOMAIN} {
 
 api.{$DOMAIN} {
 	encode zstd gzip
-	# Login messages come from inside the server only.
-	@internal path /login-events
+	# Login messages come from inside the server only, and the admin page is only reachable over an SSH tunnel.
+	@internal path /login-events /admin /admin/*
 	respond @internal 404
 	reverse_proxy server:3000
 }

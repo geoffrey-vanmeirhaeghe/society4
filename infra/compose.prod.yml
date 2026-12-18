@@ -98,26 +98,18 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://society4:${POSTGRES_PASSWORD:?}@db:5432/society4
-      S4_DATA_KEY: ${S4_DATA_KEY:?}
+      # Opens the admin page (only through an SSH tunnel, see README.md).
+      S4_ADMIN_KEY: ${S4_ADMIN_KEY:?}
       # The chain: Chiado (test) until the move to Gnosis (contracts/MIGRATION.md).
       S4_RPC_URL: ${S4_RPC_URL:-}
       S4_SERVER_KEY: ${S4_SERVER_KEY:-}
-      S4_APP_ID: ${S4_APP_ID:-}
-      S4_IDENTITY: ${S4_IDENTITY:-}
-      S4_CIRCLES: ${S4_CIRCLES:-}
-      S4_REQUEST_LOG: ${S4_REQUEST_LOG:-}
-      S4_CONTRIBUTION_LOG: ${S4_CONTRIBUTION_LOG:-}
-      S4_PASSKEY_FACTORY: ${S4_PASSKEY_FACTORY:-}
+      S4_LOG: ${S4_LOG:-}
       # The login (inside this server's network) and its messages.
       S4_LOGIN_URL: http://login:8080
       S4_LOGIN_ISSUER: https://login.${DOMAIN}/realms/society4
       S4_LOGIN_EVENTS_SECRET: ${S4_LOGIN_EVENTS_SECRET:?}
       S4_LOGIN_CLIENT_SECRET: ${S4_LOGIN_CLIENT_SECRET:?}
-      S4_PASSKEY_RP_ID: ${DOMAIN:?}
-      S4_PASSKEY_ORIGINS: ${S4_PASSKEY_ORIGINS:-}
       S4_ACCEPTED_CLIENTS: ${S4_ACCEPTED_CLIENTS:-}
-      S4_ACTIONS_PER_HOUR: ${S4_ACTIONS_PER_HOUR:-30}
-      S4_ACTIONS_PER_DAY: ${S4_ACTIONS_PER_DAY:-2000}
       S4_EVENT_SUBSCRIBERS: ${S4_EVENT_SUBSCRIBERS:+/config/subscribers.json}
       S4_EVENTS_SIGNING_KEY: ${S4_EVENTS_SIGNING_KEY:?}
       S4_VAPID_PUBLIC_KEY: ${S4_VAPID_PUBLIC_KEY:-}
@@ -125,6 +117,8 @@ services:
       S4_VAPID_SUBJECT: https://${DOMAIN:?}
       S4_SMTP_URL: ${S4_SMTP_URL:-}
       S4_MAIL_FROM: ${S4_MAIL_FROM:-}
+    ports:
+      - "127.0.0.1:4100:3000" # only on the server itself, for the admin page over an SSH tunnel
     volumes:
       - ./config:/config:ro
     depends_on:

@@ -1,62 +1,69 @@
-# App server
+# The backbone server
 
-Each app team runs its own server. It keeps personal data in an encrypted database and only sends fingerprints to the chain.
+The backbone keeps track of who is in which circle and who helped whom, and writes it to the Society4 log on-chain once an hour. It only checks that what apps send makes sense. Whether help really happened is up to each app. (Design: issue #72.)
 
-- **Encrypted details:** what, when and how long are encrypted with AES-256-GCM before they reach the database. Only the server's `S4_DATA_KEY` can read them.
-- **Salted fingerprints:** each entry gets a random salt, so its on-chain fingerprint can't be used to guess the details.
-- **Batches:** every hour, all new entries become one Merkle tree. Its root is what goes on-chain (`ContributionLog.anchor`). Windows follow each other without overlap. The leaf format matches `ContributionLog.leaf()`.
-- **Proofs:** the server can give anyone a proof that an entry is in its batch, for example to object to it.
-- **Anchoring:** after each batch closes, the server puts its fingerprint on-chain, oldest first. If that fails, it retries next round.
-- **Paying for people:** people's phones sign actions with a passkey. The server submits them and pays the fee:
-  - `POST /wallets {qx, qy}` creates (or finds) the hidden wallet for a passkey.
-  - `POST /actions/challenge {wallet, target, data, deadline}` returns what the passkey must sign.
-  - `POST /actions {..., auth}` submits the signed action.
-  - The server only pays for calls to the Society4 contracts it is configured with, or to the person's own wallet.
+## What apps send
 
-## The shared request service (backbone only)
-
-Every contribution starts from a request. The backbone runs one request service that all apps use, with the person's login token:
+An app registers once, then calls everything else from its own server with its app key (`Authorization: Bearer s4app_...`).
 
 | Route | What it does |
 |---|---|
-| `POST /requests {circle, details, helpersNeeded?}` | Ask your circle for help. The rest of the circle is notified. |
-| `GET /requests?circle=` | The circle's requests (circle members only). |
-| `POST /requests/:id/join` | "Me too": ask together, one helper helps everyone who asked. |
-| `POST /requests/:id/offer` | Take a helper's spot. When all spots are taken the request is full. |
-| `DELETE /requests/:id/helpers/:helper` | Step back as a helper, or (as someone who asked) say no thanks to one. |
-| `POST /requests/:id/cancel` | The person who asked cancels (only before help is logged). |
-| `POST /requests/:id/done/challenge` | What the helper's passkey must sign to say "I did it". |
-| `POST /requests/:id/done {challenge, assertion, note?}` | Log the help: one entry per person who asked, each of them is notified. |
-| `POST /schedules {circle, details, members, everyDays, firstAt}` | Propose a rotation. It starts when everyone in it said yes. |
-| `POST /schedules/:id/agree`, `/stop` | Say yes to a rotation, or stop it. |
-| `POST /requests/:id/skip` | A rotation turn didn't happen: the host or anyone it was for says so, and nothing is logged. |
+| `POST /apps {name, team, codeUrl, loginClient}` | Register an app. Open to anyone; the admin reviews new apps afterwards. Returns the app number and its key, **shown only once**. `loginClient` is the client id the app's users log in with. |
+| `POST /app/people {token}` | A person logged in to the app: send their login token (made for the app's login client). Returns their **Society4 number**. From then on the app may name them. |
+| `POST /app/circles {agreement, members, guests}` | Make a circle. `agreement` is a fingerprint (32-byte hex) of the agreement text; `members` and `guests` (stand-ins from outside) are Society4 numbers. Returns the circle number. |
+| `PUT /app/circles/:id {agreement, members, guests}` | Replace the circle's agreement, members and guests. Send the whole list each time. |
+| `POST /app/contributions {circle, at, requestors, contributors, split?, ref?}` | A contribution object: in this circle, at this time, these people asked and these people helped. `split` gives each helper a share in parts of 10,000 (not needed for one helper). `ref` is optional: the app's own fingerprint of the details, so the app can prove them later. Returns the receipt. |
+| `GET /app/contributions/:id` | Is it on-chain yet: the batch number and its transaction. |
 
-**Rotations that count by themselves (app option, off by default).** An app can create a rotation with `autoConfirmAfterHours` (1 to 168). Each turn is then logged that many hours after it, without the host confirming, unless someone skipped it first. Everyone it was for is told and can still object for 7 days. Everyone in the rotation sees this setting when they say yes to it.
+**What the backbone checks, and nothing more:**
+- the circle was made by this app,
+- every person named logged in to this app (shown once with a login token made for it),
+- everyone who asked or helped is a member or guest of the circle,
+- the split gives every helper a share, and the shares add up.
 
-Each hour, everyone who asked becomes a leaf `(circle, person, request fingerprint)` in one Merkle tree, and its root goes on-chain (`RequestLog.anchor`). The contribution log only counts an entry when the person helped is proven to have asked, in a window that started before the help was logged.
+How the app decides that help happened (asking, offering, rotations, confirming) is the app's own business. Ready-made help patterns live in the app templates.
+
+## What goes on-chain
+
+Every hour, everything apps sent goes into one batch in the Society4 log (`contracts/src/Society4Log.sol`): new apps, circle updates (members and guests as Society4 numbers, the agreement fingerprint) and contribution objects. Names, email and the details of the help never go on-chain. Windows follow each other without gaps and close a minute behind the clock. A busy hour is cut into several batches. The backbone pays the fees; apps need no chain key.
+
+A **paused** app can't send anything, and what it sent before doesn't count while it's paused. Its objects that weren't on-chain yet wait until it's resumed.
+
+## The admin page
+
+`/admin`, opened with `S4_ADMIN_KEY`. It lists every app (name, team, link to the code, how many people, circles and contributions), newest first, with three buttons: **reviewed**, **pause/resume**, and **new key** (for a team that lost theirs, or whose key leaked). It can also **reset an account** by Society4 number: the person's passkeys are removed and they get an email to make a new one.
+
+## People
+
+A person gets their Society4 number when they sign up at the login. When they delete their account, the link between them and their number is deleted here, and every app is told (`person.deleted`, with the number) so it can forget them too. The number stays in the public log, but nothing says who it was.
+
+The backbone also keeps people's devices and notification choices (`/me/devices`, `/me/notifications`, with a login token from an app in `S4_ACCEPTED_CLIENTS`), and runs the shared event channel (`/events/public-key`).
 
 ## Settings
 
 | Variable | What it is |
 |---|---|
-| `S4_DATA_KEY` | 32-byte key (base64) that locks the stored details. Required. |
 | `DATABASE_URL` | PostgreSQL connection. |
+| `S4_ADMIN_KEY` | Opens the admin page. At least 32 characters. Required. |
+| `S4_LOGIN_URL` | The Society4 login (Keycloak), e.g. `https://login.society4.be`. Required (or `S4_LOGIN_ISSUER`). |
+| `S4_LOGIN_ISSUER` | The login's public address in its tokens, if it differs from `S4_LOGIN_URL`. |
+| `S4_LOGIN_CLIENT_SECRET` | The backbone's own login account (for account resets and email addresses). |
+| `S4_LOGIN_EVENTS_SECRET` | Shared with the login, to check its messages. At least 32 characters. |
 | `S4_RPC_URL` | Gnosis (or Chiado test network) RPC. Leave empty to run without the chain. |
-| `S4_SERVER_KEY` | The server's own key, holding a little xDAI for fees. |
-| `S4_APP_ID` | This app's number in `ContributionLog`. |
-| `S4_IDENTITY`, `S4_CIRCLES`, `S4_CONTRIBUTION_LOG`, `S4_PASSKEY_FACTORY` | Contract addresses. |
-| `S4_REQUEST_LOG` | Backbone only: the `RequestLog` contract. Turns on the request service (with the login settings). |
-| `S4_PASSKEY_RP_ID` | Backbone only: the domain the Society4 passkeys belong to (e.g. `society4.be`). |
-| `S4_PASSKEY_ORIGINS` | Backbone only: comma-separated web origins of Society4 apps whose passkey signatures count. |
-| `S4_ACCEPTED_CLIENTS` | Backbone only: login client ids of the approved apps whose login tokens the backbone accepts, comma-separated. A token made for any other app is refused. Empty: none. |
-| `S4_ACTIONS_PER_HOUR`, `S4_ACTIONS_PER_DAY` | With the login on, creating a wallet or relaying an action needs a login; these cap how many per person per hour (default 30) and for the whole server per day (default 2000), so nobody can drain the fee wallet. |
+| `S4_SERVER_KEY` | The backbone's own key: the log's writer, holding a little xDAI for fees. |
+| `S4_LOG` | The Society4 log's address. |
+| `S4_ACCEPTED_CLIENTS` | Login client ids whose tokens may manage a person's devices and notifications here, comma-separated. |
+| `S4_BATCH_EVERY_MS` | How often a batch closes (default one hour). |
+| Event channel and notifications | `S4_EVENT_SUBSCRIBERS`, `S4_EVENTS_SIGNING_KEY`, `S4_VAPID_*`, `S4_SMTP_URL`, `S4_MAIL_FROM`: see `docker-compose.yml`. |
 
 ## Run it
 
 ```sh
-S4_DATA_KEY=$(openssl rand -base64 32) docker compose up -d
+S4_ADMIN_KEY=$(openssl rand -base64 32) S4_LOGIN_URL=https://login.example docker compose up -d
 curl localhost:3000/health
 ```
+
+Moving to another network or a new version of the log: `npm run migrate` (see `contracts/MIGRATION.md`).
 
 ## Develop
 
@@ -66,4 +73,4 @@ npm install
 npm test
 ```
 
-Tests use an in-memory PostgreSQL (PGlite), so no database is needed. The local-chain tests also need Foundry (`anvil`) and `forge build` in `contracts/`; without them they are skipped.
+Tests use an in-memory PostgreSQL (PGlite), so no database is needed. The local-chain test also needs Foundry (`anvil`) and `forge build` in `contracts/`; without them it is skipped.

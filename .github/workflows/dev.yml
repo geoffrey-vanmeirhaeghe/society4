@@ -26,7 +26,9 @@ jobs:
           curl -sf localhost:4100/events/public-key | grep -q '"keys"'
           curl -sf localhost:8080/realms/society4/.well-known/openid-configuration | grep -q '"issuer":"http://localhost:8080/realms/society4"'
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:4100/me/notifications)" = 401
-          docker compose -f dev/compose.yml exec -T backbone sh -c 'grep -q S4_REQUEST_LOG=0x /shared/chain.env'
+          docker compose -f dev/compose.yml exec -T backbone sh -c 'grep -q S4_LOG=0x /shared/chain.env'
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:4100/admin/api/apps)" = 401
+          curl -sf -H 'Authorization: Bearer dev-only-admin-key-0123456789-0123456789' localhost:4100/admin/api/apps | grep -q '"apps"'
       - name: A second start changes nothing and still works
         working-directory: dev
         run: |

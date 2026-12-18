@@ -110,7 +110,7 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: postgres://society4:society4@db:5432/society4
-      S4_DATA_KEY: ZGV2LW9ubHktZGF0YS1rZXktMzItYnl0ZXMtbG9uZyE= # public test value
+      S4_ADMIN_KEY: dev-only-admin-key-0123456789-0123456789 # public test value: http://localhost:4100/admin
       S4_RPC_URL: http://chain:8545
       # anvil's second well-known test account: pays the (pretend) fees
       S4_SERVER_KEY: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
@@ -118,10 +118,8 @@ services:
       S4_LOGIN_ISSUER: http://localhost:8080/realms/society4
       S4_LOGIN_EVENTS_SECRET: dev-only-login-events-secret-0123456789
       S4_LOGIN_CLIENT_SECRET: dev-only-backbone-client-secret-0123456789
-      S4_PASSKEY_ORIGINS: http://localhost:3000
       # The example app's login client: the only app whose tokens this local backbone accepts.
       S4_ACCEPTED_CLIENTS: my-app
-      S4_PASSKEY_RP_ID: localhost
       S4_BATCH_EVERY_MS: "60000"
     ports:
       - "4100:3000"

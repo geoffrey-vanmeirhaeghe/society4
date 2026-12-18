@@ -1,27 +1,24 @@
-// Entry point: connects to PostgreSQL, sets up the tables, serves the API, and every hour
-// closes a batch of contribution entries and puts its fingerprint on-chain.
+// SPDX-License-Identifier: EUPL-1.2
+// Entry point of the backbone: connects to PostgreSQL, sets up the tables, serves the API, and every
+// hour writes what apps sent to the Society4 log on-chain.
 import pg from "pg";
 import type { Address, Hex } from "viem";
 import { buildApi } from "./api.js";
-import { buildBatch } from "./batches.js";
-import { checkAccounts } from "./account-alerts.js";
-import { anchorPending, anchorPendingRequests, anchorRequests, chainDirectory, ChainClient } from "./chain.js";
-import { loadKey } from "./crypto.js";
-import { buildRequestBatch } from "./request-batches.js";
-import { autoConfirmDue, generateRotations } from "./requests.js";
+import { buildBatch, CLOCK_MARGIN_MS, syncApps, writePending } from "./batches.js";
+import { appInfo, ChainClient } from "./chain.js";
 import { fromPool, migrate } from "./db.js";
-import { createPendingWallets, keycloakAdmin } from "./login-events.js";
+import { keycloakAdmin } from "./login-events.js";
 import { checkSubscribers, deliverDue, signer } from "./events.js";
 import { readFileSync } from "node:fs";
 import { sendDue } from "./notifications.js";
 import { createRemoteJWKSet } from "jose";
-import { personVerifier } from "./people-api.js";
+import { clientTokenVerifier, personVerifier } from "./people-api.js";
 import { realSenders } from "./senders.js";
 
 const env = process.env;
 const BATCH_EVERY_MS = Number(env.S4_BATCH_EVERY_MS ?? 60 * 60 * 1000);
 
-/** The chain is optional, so a team can try the server before it has contracts or xDAI. */
+/** The chain is optional, so the backbone can run before the log is deployed. */
 function chainFromEnv(): ChainClient | undefined {
   if (!env.S4_RPC_URL) return undefined;
   const need = (name: string) => {
@@ -29,25 +26,14 @@ function chainFromEnv(): ChainClient | undefined {
     if (!v) throw new Error(`${name} is not set`);
     return v;
   };
-  return new ChainClient({
-    rpcUrl: env.S4_RPC_URL,
-    serverKey: need("S4_SERVER_KEY") as Hex,
-    contributionLog: need("S4_CONTRIBUTION_LOG") as Address,
-    passkeyFactory: need("S4_PASSKEY_FACTORY") as Address,
-    appId: BigInt(need("S4_APP_ID")),
-    requestLog: env.S4_REQUEST_LOG as Address | undefined,
-    identity: env.S4_IDENTITY as Address | undefined,
-    circles: env.S4_CIRCLES as Address | undefined,
-  });
+  return new ChainClient({ rpcUrl: env.S4_RPC_URL, serverKey: need("S4_SERVER_KEY") as Hex, log: need("S4_LOG") as Address });
 }
 
 async function main() {
-  const dataKey = loadKey(env.S4_DATA_KEY); // fail fast if the key is missing
   const db = fromPool(new pg.Pool({ connectionString: env.DATABASE_URL }));
   await migrate(db);
   const chain = chainFromEnv();
 
-  const allowedTargets = [env.S4_IDENTITY, env.S4_CIRCLES, env.S4_CONTRIBUTION_LOG].filter(Boolean) as Address[];
   // Only the backbone's own server receives login messages (set S4_LOGIN_EVENTS_SECRET there).
   const loginSecret = env.S4_LOGIN_EVENTS_SECRET;
   if (loginSecret && loginSecret.length < 32) throw new Error("S4_LOGIN_EVENTS_SECRET must be at least 32 characters");
@@ -59,16 +45,6 @@ async function main() {
         clientSecret: env.S4_LOGIN_CLIENT_SECRET ?? "",
       })
     : undefined;
-  let walletsRunning = false;
-  const makeWallets = async () => {
-    if (!chain || walletsRunning) return;
-    walletsRunning = true;
-    try {
-      await createPendingWallets(db, chain, loginAdmin, { warn: (m: string) => app.log.warn(m) } as never);
-    } finally {
-      walletsRunning = false;
-    }
-  };
 
   // The shared event channel (backbone only): S4_EVENT_SUBSCRIBERS points to a JSON list of apps.
   const subscribers = env.S4_EVENT_SUBSCRIBERS
@@ -110,21 +86,6 @@ async function main() {
         : undefined,
     });
     let sending = false;
-    // Alert people when something starts to change who controls their account (they can still cancel).
-    if (chain?.config.identity) {
-      let watching = false;
-      setInterval(async () => {
-        if (watching) return;
-        watching = true;
-        try {
-          await checkAccounts(db, chain.public, chain.config.identity!);
-        } catch (err) {
-          app.log.error(err, "checking account changes failed; will retry");
-        } finally {
-          watching = false;
-        }
-      }, 30_000);
-    }
     setInterval(async () => {
       if (sending) return;
       sending = true;
@@ -138,56 +99,37 @@ async function main() {
     }, 10_000);
   }
 
-  // The shared request service (backbone only): needs the login, the chain, and the request log.
-  const requestService = !!(loginIssuer && chain?.config.requestLog);
-  const requests = requestService
-    ? {
-        db,
-        key: dataKey,
-        directory: chainDirectory(db, chain!),
-        verify: verifyPerson!,
-        origins: (env.S4_PASSKEY_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
-        rpId: env.S4_PASSKEY_RP_ID || undefined,
-      }
-    : undefined;
-  if (requests && requests.origins.length === 0) throw new Error("S4_PASSKEY_ORIGINS must list the app origins whose passkeys may sign");
+  if (!loginIssuer) throw new Error("S4_LOGIN_URL (or S4_LOGIN_ISSUER) is needed: apps show who logged in with login tokens");
+  if (!env.S4_ADMIN_KEY) throw new Error("S4_ADMIN_KEY is needed for the admin page (at least 32 characters)");
 
   const app = buildApi({
-    chain,
-    allowedTargets,
     logger: true,
-    loginEvents: loginSecret ? { db, secret: loginSecret, onRecorded: () => void makeWallets() } : undefined,
+    loginEvents: loginSecret ? { db, secret: loginSecret } : undefined,
     events: eventKey ? { subscribers, signer: eventKey } : undefined,
     people: verifyPerson ? { db, verify: verifyPerson } : undefined,
-    // Creating wallets and relaying actions costs fees: only for logged-in people, within limits.
-    chainLimits: verifyPerson
-      ? { verify: verifyPerson, perPersonPerHour: Number(env.S4_ACTIONS_PER_HOUR ?? 30), perDay: Number(env.S4_ACTIONS_PER_DAY ?? 2000) }
-      : undefined,
-    requests,
+    apps: { db, verifyFor: clientTokenVerifier(loginIssuer, loginKeys) },
+    admin: { db, key: env.S4_ADMIN_KEY, login: loginAdmin },
   });
-  if (loginSecret) setInterval(() => void makeWallets(), 60_000);
 
+  // Every hour: what's waiting goes on-chain first, then new apps and pauses, then the next batch.
+  // A failure stops the round, so batches always land in order; the next round retries.
+  let batching = false;
   setInterval(async () => {
+    if (batching) return;
+    batching = true;
     try {
-      // Requests first: a request must be on-chain no later than the help that answers it.
-      if (requestService) {
-        const made = await generateRotations(db, dataKey);
-        const auto = await autoConfirmDue(db, dataKey);
-        if (auto) app.log.info({ auto }, "rotation turns counted automatically");
-        if (made) app.log.info({ made }, "rotation turns created");
-        const rb = await buildRequestBatch(db, new Date());
-        if (rb) app.log.info({ batch: rb.id, leaves: rb.leafCount, root: rb.root }, "request batch closed");
-        const anchoredRequests = await anchorPendingRequests(db, (...a) => anchorRequests(chain!, ...a));
-        if (anchoredRequests) app.log.info({ anchoredRequests }, "request batches anchored on-chain");
-      }
-      const batch = await buildBatch(db, new Date());
-      if (batch) app.log.info({ batch: batch.id, entries: batch.entryCount, root: batch.root }, "batch closed");
+      if (chain) await writePending(db, chain);
+      if (chain) await syncApps(db, chain, appInfo);
+      const batch = await buildBatch(db, new Date(Date.now() - CLOCK_MARGIN_MS));
+      if (batch) app.log.info({ batch: batch.id, circles: batch.circles.length, contributions: batch.contributions.length }, "batch closed");
       if (chain) {
-        const anchored = await anchorPending(db, chain);
-        if (anchored) app.log.info({ anchored }, "batches anchored on-chain");
+        const written = await writePending(db, chain);
+        if (written) app.log.info({ written }, "batches written on-chain");
       }
     } catch (err) {
       app.log.error(err, "batching failed; will retry next round");
+    } finally {
+      batching = false;
     }
   }, BATCH_EVERY_MS);
 
