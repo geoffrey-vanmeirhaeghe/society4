@@ -49,6 +49,8 @@ jobs:
           curl -skf $r https://api.localhost/events/public-key | grep -q '"keys"'
           curl -skf $r https://login.localhost/realms/society4/.well-known/openid-configuration | grep -q '"issuer":"https://login.localhost/realms/society4"'
           test "$(curl -sk $r -o /dev/null -w '%{http_code}' https://login.localhost/admin/)" = 404
+          test "$(curl -sk $r -o /dev/null -w '%{http_code}' https://api.localhost/admin)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4100/admin)" = 200 # the SSH-tunnel door
           test "$(curl -sk $r -o /dev/null -w '%{http_code}' -X POST https://api.localhost/login-events)" = 404
           test "$(curl -sk $r -o /dev/null -w '%{http_code}' https://api.localhost/me/notifications)" = 401
       - name: Logs

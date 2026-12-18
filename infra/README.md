@@ -48,9 +48,9 @@ cd /opt/society4/infra
 docker run --rm -v "$PWD":/w -w /w node:22-alpine node make-env.mjs <domain> <email for certificates>
 ```
 
-**Copy `S4_DATA_KEY` from `.env` to a safe offline place now.** Without it, stored details can't be read, also not from a backup.
+**Put `S4_ADMIN_KEY` from `.env` in your password manager.** It opens the backbone's admin page.
 
-Deploy the contracts on Chiado (`contracts/README.md`), then fill the `S4_...` contract addresses and the server key into `.env`. Then:
+Deploy the log on Chiado (`contracts/README.md`), then fill `S4_LOG` and the server key into `.env`. Then:
 
 ```sh
 docker compose -f compose.prod.yml --env-file .env up -d --build --wait
@@ -79,13 +79,22 @@ ssh -L 8080:127.0.0.1:8080 root@<ipv4>
 
 Then browse to http://localhost:8080/admin. The admin password is `LOGIN_ADMIN_PASSWORD` in `.env`.
 
+## The backbone's admin page
+
+New apps to review, pause, new app keys and account resets. It is closed to the internet too:
+
+```sh
+ssh -L 4100:127.0.0.1:4100 root@<ipv4>
+```
+
+Then browse to http://localhost:4100/admin and enter `S4_ADMIN_KEY` from `.env`.
+
 ## Backups
 
-Hetzner keeps a daily copy of the whole server for 7 days. To restore, pick one in the Hetzner console. Plus
-the `S4_DATA_KEY` you stored offline.
+Hetzner keeps a daily copy of the whole server for 7 days. To restore, pick one in the Hetzner console.
 
 ## What's checked automatically
 
 On every change, CI validates the OpenTofu files, starts this whole stack on a test machine with fresh secrets,
 configures the login, and checks over https that the backbone answers, the login publishes its settings,
-and the private doors (admin console, login messages) are shut.
+and the private doors (admin console, admin page, login messages) are shut.
