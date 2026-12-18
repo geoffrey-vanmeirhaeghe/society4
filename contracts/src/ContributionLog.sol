@@ -96,6 +96,8 @@ contract ContributionLog {
     uint256 public appCount;
     mapping(uint256 => App) private _apps;
     mapping(uint256 => AppStatus) public appStatus;
+    /// @notice When an app was closed. Its entries from before still count; later ones never do.
+    mapping(uint256 => uint64) public appClosedAt;
     /// @notice The reviewer pool: a system app that approves, pauses and closes apps.
     address public reviewerPool;
 
@@ -185,6 +187,7 @@ contract ContributionLog {
         if (app == 0 || app > appCount || status == AppStatus.Pending) revert BadStatus();
         if (appStatus[app] == AppStatus.Closed) revert BadStatus();
         appStatus[app] = status;
+        if (status == AppStatus.Closed) appClosedAt[app] = uint64(block.timestamp);
         emit AppStatusChanged(app, status);
     }
 
@@ -293,6 +296,7 @@ contract ContributionLog {
     function importAppStatus(uint256 app, AppStatus status) external {
         _importer();
         appStatus[app] = status;
+        if (status == AppStatus.Closed) appClosedAt[app] = uint64(block.timestamp); // its old batches came before
         emit AppStatusChanged(app, status);
     }
 
@@ -331,7 +335,8 @@ contract ContributionLog {
 
     // ---------------------------------------------------------------- views
 
-    /// @notice Where an entry stands.
+    /// @notice Where an entry stands. The same help logged twice (same countKey) shows Confirmed
+    ///         twice here: anything that counts help must count each countKey once.
     function status(uint256 batch, Entry calldata entry, bytes32[] calldata proof, RequestRef calldata request)
         external
         view
@@ -346,7 +351,7 @@ contract ContributionLog {
         if (!helperIn || !circles.wasMember(entry.circle, entry.helped)) {
             return Status.NotInCircle;
         }
-        if (appStatus[b.app] == AppStatus.Closed) return Status.AppClosed;
+        if (appStatus[b.app] == AppStatus.Closed && b.anchoredAt >= appClosedAt[b.app]) return Status.AppClosed;
         if (entry.helper == entry.helped) return Status.SelfHelp;
         if (!_asked(b, entry, request)) return Status.NoRequest;
         bytes32 key = entryKey(batch, entry);

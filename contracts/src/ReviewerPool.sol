@@ -10,13 +10,15 @@ import {ContributionLog} from "./ContributionLog.sol";
 ///         a build that matches it, limited permissions); then people review:
 ///
 ///         - any 2 trusted reviewers approve an app, or resume a paused one;
-///         - any 1 reviewer can pause an app at once;
+///         - any 1 reviewer can pause an app at once, but the pause lapses after 72 hours unless
+///           a second reviewer confirms it;
 ///         - closing an app for good takes 2 reviewers.
 ///
 ///         The core team chooses the reviewers for now. Each decision carries the fingerprint of a
 ///         written note (the review, or the reason to pause).
 contract ReviewerPool {
     uint8 public constant APPROVALS_NEEDED = 2;
+    uint64 public constant PAUSE_LAPSES_AFTER = 72 hours;
 
     Identity public immutable identity;
     ContributionLog public immutable log;
@@ -29,13 +31,24 @@ contract ReviewerPool {
     mapping(uint256 => mapping(uint8 => uint8)) public votes; // app => wanted status => yeses this round
     mapping(uint256 => uint256) public round; // bumped on every decision about an app
 
+    struct Pause {
+        address by; // the reviewer who paused; zero when the pool hasn't paused the app
+        uint64 at;
+        bool confirmed; // a second reviewer agreed
+    }
+
+    mapping(uint256 => Pause) public pauses; // app => its pause by this pool
+
     event ReviewerSet(address indexed reviewer, bool allowed);
+    event PauseConfirmed(uint256 indexed app, address indexed reviewer);
+    event PauseLapsed(uint256 indexed app);
     event Reviewed(uint256 indexed app, ContributionLog.AppStatus status, address indexed reviewer, bytes32 note);
 
     error NotAdmin();
     error NotReviewer();
     error AlreadySaid();
     error NeedsNote();
+    error NotLapsed();
 
     constructor(Identity identity_, ContributionLog log_) {
         identity = identity_;
@@ -57,6 +70,19 @@ contract ReviewerPool {
         if (!isReviewer[msg.sender]) revert NotReviewer();
         if (note == 0) revert NeedsNote();
         uint8 s = uint8(status);
+        if (status == ContributionLog.AppStatus.Paused) {
+            Pause storage p = pauses[app];
+            if (p.by != address(0) && log.appStatus(app) == ContributionLog.AppStatus.Paused) {
+                // Already paused by this pool: a second reviewer confirms it, so it no longer lapses.
+                if (p.by == msg.sender || p.confirmed) revert AlreadySaid();
+                p.confirmed = true;
+                emit Reviewed(app, status, msg.sender, note);
+                emit PauseConfirmed(app, msg.sender);
+                return;
+            }
+            if (log.appStatus(app) != ContributionLog.AppStatus.Active) return; // nothing to pause
+            pauses[app] = Pause(msg.sender, uint64(block.timestamp), false);
+        }
         uint256 r = round[app];
         if (_said[app][s][r][msg.sender]) revert AlreadySaid();
         _said[app][s][r][msg.sender] = true;
@@ -68,7 +94,21 @@ contract ReviewerPool {
             delete votes[app][uint8(ContributionLog.AppStatus.Active)];
             delete votes[app][uint8(ContributionLog.AppStatus.Paused)];
             delete votes[app][uint8(ContributionLog.AppStatus.Closed)];
+            if (status != ContributionLog.AppStatus.Paused) delete pauses[app];
             log.setAppStatus(app, status);
         }
+    }
+
+    /// @notice Anyone can end a pause that no second reviewer confirmed within 72 hours.
+    function lapsePause(uint256 app) external {
+        Pause memory p = pauses[app];
+        if (
+            p.by == address(0) || p.confirmed || block.timestamp < p.at + PAUSE_LAPSES_AFTER
+                || log.appStatus(app) != ContributionLog.AppStatus.Paused
+        ) revert NotLapsed();
+        delete pauses[app];
+        round[app] += 1;
+        emit PauseLapsed(app);
+        log.setAppStatus(app, ContributionLog.AppStatus.Active);
     }
 }

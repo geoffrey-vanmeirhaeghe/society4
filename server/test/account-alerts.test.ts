@@ -25,6 +25,8 @@ const abi = parseAbi([
   "function setBackupKey(address backupKey)",
   "function startBackupRecovery(address newKey)",
   "function requestRecovery(uint256 id)",
+  "function setApprovers(uint256[] ids)",
+  "function idOf(address key) view returns (uint256)",
 ]);
 
 describe.skipIf(!hasAnvil)("account alerts", { timeout: 30_000 }, () => {
@@ -71,6 +73,22 @@ describe.skipIf(!hasAnvil)("account alerts", { timeout: 30_000 }, () => {
       { topic: "recovery.started", channel: "email" },
     ]);
     expect(await checkAccounts(db, pub, identity)).toBe(0); // nothing twice
+  });
+
+  it("alerts the owner when they name their first approvers", async () => {
+    const db = await testDb();
+    await db.query("INSERT INTO people (person_id, wallet) VALUES ('ann', $1)", [addr(ANN)]);
+    const ids: bigint[] = [];
+    for (let i = 1; i <= 4; i++) {
+      const who = `0x${String(i).padStart(40, "a")}` as Address;
+      await write(ADMIN, "addFounder", [who]);
+      ids.push((await pub.readContract({ address: identity, abi, functionName: "idOf", args: [who] })) as bigint);
+    }
+    await checkAccounts(db, pub, identity); // first run: start from now
+    await write(ANN, "setApprovers", [ids]);
+    await checkAccounts(db, pub, identity);
+    const { rows } = await db.query<{ topic: string }>("SELECT topic FROM notifications WHERE person_id = 'ann' ORDER BY id");
+    expect(rows.map((r) => r.topic)).toEqual(["account.changed", "account.changed"]);
   });
 
   it("alerts the owner when their wallet is asked to move to a new passkey", async () => {

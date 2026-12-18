@@ -29,6 +29,7 @@ const abi = parseAbi([
   "function create(bytes32 agreement) returns (uint256)",
   "function invite(uint256 circle, uint256 person)",
   "function accept(uint256 circle)",
+  "function approveInvite(uint256 circle, uint256 person)",
   "function leave(uint256 circle)",
   "function registerApp(address server) returns (uint256)",
   "function setAppStatus(uint256 app, uint8 status)",
@@ -100,6 +101,7 @@ describe.skipIf(!hasAnvil)("moving to a new network", { timeout: 60_000 }, () =>
     await oldNet.send(ANN, circles, "create", [keccak256("0x01")]);
     for (const p of [2n, 3n]) await oldNet.send(ANN, circles, "invite", [1n, p]);
     await oldNet.send(BERT, circles, "accept", [1n]);
+    await oldNet.send(BERT, circles, "approveInvite", [1n, 3n]); // new circles ask everyone by default
     await oldNet.send(CAS, circles, "accept", [1n]);
     await oldNet.send(BERT, circles, "leave", [1n]);
     // Ann asked; Cas helped; Ann objected (still standing).

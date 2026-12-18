@@ -20,6 +20,7 @@ export const identityEventsAbi = parseAbi([
   "event KeyChangeRequested(uint256 indexed id, address newKey, uint64 readyAt)",
   "event BackupKeySet(uint256 indexed id, address backupKey)",
   "event ApproversChangeRequested(uint256 indexed id, uint64 readyAt)",
+  "event ApproversSet(uint256 indexed id, uint256[] approvers)",
   "event KeyChanged(uint256 indexed id, address oldKey, address newKey)",
   "event FraudDeclared(uint256 indexed recoveryId, uint256 indexed id)",
 ]);
@@ -50,6 +51,7 @@ async function alertFor(l: Log, keyAt: (id: bigint, block: bigint) => Promise<Ad
       return ["recovery.started", await keyAt(a.id as bigint, l.blockNumber)];
     case "BackupKeySet":
     case "ApproversChangeRequested":
+    case "ApproversSet": // a first list counts at once, so say so (a change was already announced; once more is fine)
       return ["account.changed", await keyAt(a.id as bigint, l.blockNumber)];
     case "KeyChanged":
       return ["recovery.completed", a.oldKey as Address];
