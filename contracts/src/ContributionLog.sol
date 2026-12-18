@@ -24,6 +24,9 @@ import {RequestLog} from "./RequestLog.sol";
 ///         - The objector can withdraw their objection, for example after talking it through.
 ///         - Or the circle talks it through, and the app writes down the outcome (its fingerprint):
 ///           the entry then counts, or it never counts. Either way the hold ends.
+///         - Apps must be approved before they can log: by the reviewer pool (a system app where any
+///           2 trusted reviewers approve and any 1 can pause), or by the core team while the pool has
+///           no reviewers yet. A paused app can't log; entries of a closed app never count.
 ///         - Help you "gave" yourself never counts. Counting tools count one entry per helper,
 ///           person helped and request (countKey), however often it was logged.
 contract ContributionLog {
@@ -33,6 +36,13 @@ contract ContributionLog {
     uint32 public constant MIN_CONVERSATION_THRESHOLD = 2;
     uint32 public constant MAX_CONVERSATION_THRESHOLD = 5;
 
+    enum AppStatus {
+        Pending, // registered, waiting for review: can't log yet
+        Active,
+        Paused, // can't log until reviewers resume it; its earlier entries still count
+        Closed // for good: none of its entries count
+    }
+
     enum Status {
         Unknown, // not in this batch
         Waiting, // inside the 7-day window, no objection
@@ -41,7 +51,8 @@ contract ContributionLog {
         NotInCircle, // helper or helped was never in this circle: never counts
         NoRequest, // the person helped is not proven to have asked: never counts
         Rejected, // the circle talked it through and decided it doesn't count
-        SelfHelp // helper and helped are the same person: never counts
+        SelfHelp, // helper and helped are the same person: never counts
+        AppClosed // the app that logged it was closed for breaking the rules: never counts
     }
 
     /// @notice Where to find the request an entry answers: a request-log batch and the proof.
@@ -84,6 +95,9 @@ contract ContributionLog {
     bool public importOpen = true;
     uint256 public appCount;
     mapping(uint256 => App) private _apps;
+    mapping(uint256 => AppStatus) public appStatus;
+    /// @notice The reviewer pool: a system app that approves, pauses and closes apps.
+    address public reviewerPool;
 
     uint256 public batchCount;
     mapping(uint256 => Batch) private _batches;
@@ -97,6 +111,9 @@ contract ContributionLog {
     event ImportClosed();
     event AppRegistered(uint256 indexed app, uint256 indexed owner, address server);
     event AppUpdated(uint256 indexed app, address server, uint32 conversationThreshold);
+    event AppStatusChanged(uint256 indexed app, AppStatus status);
+    event AppTransferred(uint256 indexed app, uint256 indexed owner);
+    event ReviewerPoolSet(address pool);
     event Anchored(
         uint256 indexed app, uint256 indexed batch, bytes32 root, uint64 windowStart, uint64 windowEnd, uint32 entries
     );
@@ -121,6 +138,9 @@ contract ContributionLog {
     error AlreadyObjected();
     error NoObjection();
     error BadThreshold();
+    error NotReviewer();
+    error AppNotActive();
+    error BadStatus();
 
     constructor(Identity identity_, Circles circles_, RequestLog requests_) {
         identity = identity_;
@@ -131,12 +151,41 @@ contract ContributionLog {
     // ---------------------------------------------------------------- app teams
 
     /// @notice Register an app. You become its owner; `server` is the key your server anchors with.
+    ///         It can log once the reviewers (or, until there are any, the core team) approved it.
     function registerApp(address server) external returns (uint256 app) {
         uint256 me = _member();
         app = ++appCount;
         _apps[app] =
             App({owner: me, server: server, conversationThreshold: DEFAULT_CONVERSATION_THRESHOLD, lastWindowEnd: 0});
         emit AppRegistered(app, me, server);
+    }
+
+    /// @notice Hand the app over to another member of its team.
+    function transferApp(uint256 app, uint256 newOwner) external {
+        if (_member() != _apps[app].owner) revert NotAppOwner();
+        if (!identity.person(newOwner).member) revert NotMember();
+        _apps[app].owner = newOwner;
+        emit AppTransferred(app, newOwner);
+    }
+
+    /// @notice Core team: set the reviewer pool (a system app). Zero means the core team reviews.
+    function setReviewerPool(address pool) external {
+        if (msg.sender != identity.admin()) revert NotAdmin();
+        reviewerPool = pool;
+        emit ReviewerPoolSet(pool);
+    }
+
+    /// @notice Reviewer pool (or the core team): approve, pause, resume or close an app.
+    ///         The core team can always pause, so a breach can be stopped at once.
+    function setAppStatus(uint256 app, AppStatus status) external {
+        bool core = msg.sender == identity.admin();
+        if (msg.sender != reviewerPool && !(core && (reviewerPool == address(0) || status == AppStatus.Paused))) {
+            revert NotReviewer();
+        }
+        if (app == 0 || app > appCount || status == AppStatus.Pending) revert BadStatus();
+        if (appStatus[app] == AppStatus.Closed) revert BadStatus();
+        appStatus[app] = status;
+        emit AppStatusChanged(app, status);
     }
 
     /// @notice Change the server key or how many objections start a circle conversation.
@@ -161,6 +210,7 @@ contract ContributionLog {
     {
         App storage a = _apps[app];
         if (msg.sender != a.server || a.server == address(0)) revert NotAppServer();
+        if (appStatus[app] != AppStatus.Active) revert AppNotActive();
         if (root == 0 || entries == 0) revert EmptyBatch();
         if (windowStart < a.lastWindowEnd || windowEnd <= windowStart || windowEnd > block.timestamp) {
             revert BadWindow();
@@ -235,7 +285,15 @@ contract ContributionLog {
         _importer();
         app = ++appCount;
         _apps[app] = a;
+        appStatus[app] = AppStatus.Active; // apps on the old network were already live
         emit AppRegistered(app, a.owner, a.server);
+    }
+
+    /// @notice Copy an app's status when it wasn't active (pending, paused or closed).
+    function importAppStatus(uint256 app, AppStatus status) external {
+        _importer();
+        appStatus[app] = status;
+        emit AppStatusChanged(app, status);
     }
 
     /// @notice Copy a batch fingerprint, with its original times, so the 7-day windows keep their meaning.
@@ -286,6 +344,7 @@ contract ContributionLog {
         if (!helperIn || !circles.wasMember(entry.circle, entry.helped)) {
             return Status.NotInCircle;
         }
+        if (appStatus[b.app] == AppStatus.Closed) return Status.AppClosed;
         if (entry.helper == entry.helped) return Status.SelfHelp;
         if (!_asked(b, entry, request)) return Status.NoRequest;
         bytes32 key = entryKey(batch, entry);

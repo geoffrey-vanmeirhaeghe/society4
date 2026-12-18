@@ -97,6 +97,9 @@ async function main() {
   const loginRealmUrl = env.S4_LOGIN_URL ? `${env.S4_LOGIN_URL.replace(/\/$/, "")}/realms/${env.S4_LOGIN_REALM ?? "society4"}` : undefined;
   const loginIssuer = env.S4_LOGIN_ISSUER || loginRealmUrl;
   const loginKeys = loginRealmUrl ? createRemoteJWKSet(new URL(`${loginRealmUrl}/protocol/openid-connect/certs`)) : undefined;
+  // The approved apps (login client ids) whose tokens the backbone accepts. Empty: none.
+  const acceptedClients = (env.S4_ACCEPTED_CLIENTS ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+  const verifyPerson = loginIssuer ? personVerifier(loginIssuer, loginKeys, acceptedClients) : undefined;
   if (loginIssuer && loginAdmin) {
     const senders = realSenders({
       login: loginAdmin,
@@ -142,7 +145,7 @@ async function main() {
         db,
         key: dataKey,
         directory: chainDirectory(db, chain!),
-        verify: personVerifier(loginIssuer!, loginKeys),
+        verify: verifyPerson!,
         origins: (env.S4_PASSKEY_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
         rpId: env.S4_PASSKEY_RP_ID || undefined,
       }
@@ -155,7 +158,11 @@ async function main() {
     logger: true,
     loginEvents: loginSecret ? { db, secret: loginSecret, onRecorded: () => void makeWallets() } : undefined,
     events: eventKey ? { subscribers, signer: eventKey } : undefined,
-    people: loginIssuer ? { db, verify: personVerifier(loginIssuer, loginKeys) } : undefined,
+    people: verifyPerson ? { db, verify: verifyPerson } : undefined,
+    // Creating wallets and relaying actions costs fees: only for logged-in people, within limits.
+    chainLimits: verifyPerson
+      ? { verify: verifyPerson, perPersonPerHour: Number(env.S4_ACTIONS_PER_HOUR ?? 30), perDay: Number(env.S4_ACTIONS_PER_DAY ?? 2000) }
+      : undefined,
     requests,
   });
   if (loginSecret) setInterval(() => void makeWallets(), 60_000);

@@ -80,3 +80,31 @@ describe("api", () => {
     expect((await api.inject({ method: "POST", url: "/wallets", payload: {} })).statusCode).toBe(503);
   });
 });
+
+describe("paying fees needs a login, within limits", () => {
+  const verify = async (t: string) => (t.endsWith("-token") ? t.slice(0, -6) : Promise.reject(new Error("bad token")));
+  const build = (perPersonPerHour = 2, perDay = 100) => {
+    const { chain, calls } = stubChain();
+    const api = buildApi({ chain, allowedTargets: [IDENTITY], chainLimits: { verify, perPersonPerHour, perDay } });
+    const post = (url: string, payload: object, who?: string) =>
+      api.inject({ method: "POST", url, payload, headers: who ? { authorization: `Bearer ${who}-token` } : {} });
+    return { post, calls };
+  };
+
+  it("refuses anyone without a Society4 login", async () => {
+    const { post, calls } = build();
+    expect((await post("/wallets", { qx: h32, qy: h32 })).statusCode).toBe(401);
+    expect((await post("/actions", { ...action(IDENTITY), auth })).statusCode).toBe(401);
+    expect(calls).toEqual([]);
+  });
+
+  it("limits each person per hour, and the server per day", async () => {
+    const { post } = build(2, 3);
+    expect((await post("/wallets", { qx: h32, qy: h32 }, "ann")).statusCode).toBe(200);
+    expect((await post("/actions", { ...action(IDENTITY), auth }, "ann")).statusCode).toBe(200);
+    expect((await post("/actions", { ...action(IDENTITY), auth }, "ann")).statusCode).toBe(429);
+    expect((await post("/actions/challenge", action(IDENTITY), "ann")).statusCode).toBe(200); // free
+    expect((await post("/actions", { ...action(IDENTITY), auth }, "bert")).statusCode).toBe(200);
+    expect((await post("/actions", { ...action(IDENTITY), auth }, "cas")).statusCode).toBe(429); // daily limit
+  });
+});

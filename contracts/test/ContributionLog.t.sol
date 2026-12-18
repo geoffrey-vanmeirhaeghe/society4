@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {Identity} from "../src/Identity.sol";
 import {ContributionLog} from "../src/ContributionLog.sol";
+import {ReviewerPool} from "../src/ReviewerPool.sol";
 import {Circles} from "../src/Circles.sol";
 import {RequestLog} from "../src/RequestLog.sol";
 
@@ -63,6 +64,8 @@ contract ContributionLogTest is Test {
 
         vm.prank(alice);
         app = clog.registerApp(server);
+        vm.prank(admin); // no reviewer pool yet: the core team approves
+        clog.setAppStatus(app, ContributionLog.AppStatus.Active);
 
         // The rotation asked for help on behalf of Carol and Dave (one leaf each), before any help was logged.
         bytes32 asked = _hash(rlog.leaf(CIRCLE, c, ROTATION), rlog.leaf(CIRCLE, d, ROTATION));
@@ -133,6 +136,69 @@ contract ContributionLogTest is Test {
         assertEq(
             uint8(clog.status(batch, entries[3], _proof(3), _req(entries[3]))), uint8(ContributionLog.Status.Confirmed)
         );
+    }
+
+    // ------------------------------------------------------------ app review
+
+    function test_newAppCannotLogUntilApproved() public {
+        vm.prank(erin);
+        uint256 other = clog.registerApp(makeAddr("otherServer"));
+        vm.prank(makeAddr("otherServer"));
+        vm.expectRevert(ContributionLog.AppNotActive.selector);
+        clog.anchor(other, _root(), 1 days, 2 days, 4);
+    }
+
+    function test_twoReviewersApproveOnePauses() public {
+        ReviewerPool pool = new ReviewerPool(id, clog);
+        address r1 = makeAddr("reviewer1");
+        address r2 = makeAddr("reviewer2");
+        vm.startPrank(admin);
+        clog.setReviewerPool(address(pool));
+        pool.setReviewer(r1, true);
+        pool.setReviewer(r2, true);
+        vm.stopPrank();
+
+        vm.prank(erin);
+        uint256 other = clog.registerApp(makeAddr("otherServer"));
+        vm.prank(admin);
+        vm.expectRevert(ContributionLog.NotReviewer.selector); // the pool decides now
+        clog.setAppStatus(other, ContributionLog.AppStatus.Active);
+
+        vm.prank(r1);
+        pool.review(other, ContributionLog.AppStatus.Active, keccak256("code checked"));
+        assertEq(uint8(clog.appStatus(other)), uint8(ContributionLog.AppStatus.Pending));
+        vm.prank(r2);
+        pool.review(other, ContributionLog.AppStatus.Active, keccak256("looks fine"));
+        assertEq(uint8(clog.appStatus(other)), uint8(ContributionLog.AppStatus.Active));
+
+        vm.prank(r2);
+        pool.review(other, ContributionLog.AppStatus.Paused, keccak256("copies data"));
+        assertEq(uint8(clog.appStatus(other)), uint8(ContributionLog.AppStatus.Paused));
+        // the core team can always pause too
+        vm.prank(admin);
+        clog.setAppStatus(app, ContributionLog.AppStatus.Paused);
+        vm.prank(server);
+        vm.expectRevert(ContributionLog.AppNotActive.selector);
+        clog.anchor(app, _root(), 1 days, 2 days, 4);
+    }
+
+    function test_entriesOfAClosedAppNeverCount() public {
+        uint256 batch = _anchor();
+        vm.prank(admin);
+        clog.setAppStatus(app, ContributionLog.AppStatus.Closed);
+        vm.warp(block.timestamp + 30 days);
+        assertEq(
+            uint8(clog.status(batch, entries[0], _proof(0), _req(entries[0]))), uint8(ContributionLog.Status.AppClosed)
+        );
+    }
+
+    function test_appCanBeHandedOver() public {
+        vm.prank(alice);
+        clog.transferApp(app, e);
+        assertEq(clog.appInfo(app).owner, e);
+        vm.prank(alice);
+        vm.expectRevert(ContributionLog.NotAppOwner.selector);
+        clog.updateApp(app, server, 3);
     }
 
     // ------------------------------------------------------------ requests

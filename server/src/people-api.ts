@@ -8,11 +8,21 @@ import { getPrefs, setPrefs, SECURITY_TOPICS } from "./notifications.js";
 
 export type PersonVerifier = (token: string) => Promise<string>;
 
-/** Checks a Society4 login token (signature, issuer, expiry) and returns the person id. */
-export function personVerifier(issuer: string, keys?: JWTVerifyGetKey): PersonVerifier {
+/**
+ * Checks a Society4 login token (signature, issuer, expiry) and returns the person id.
+ * `clients` lists the approved apps whose tokens the backbone accepts: a token made for any other app
+ * is refused, so an app can't take a person's token and act in their name here. An empty list
+ * accepts no app at all.
+ */
+export function personVerifier(issuer: string, keys?: JWTVerifyGetKey, clients: string[] = []): PersonVerifier {
   const jwks = keys ?? createRemoteJWKSet(new URL(`${issuer}/protocol/openid-connect/certs`));
   return async (token) => {
-    const { payload } = await jwtVerify(token, jwks, { issuer, algorithms: ["ES256", "RS256", "EdDSA"], requiredClaims: ["sub", "exp"] });
+    const { payload } = await jwtVerify(token, jwks, {
+      issuer,
+      audience: clients.length ? clients : ["(no app accepted)"],
+      algorithms: ["ES256", "RS256", "EdDSA"],
+      requiredClaims: ["sub", "exp"],
+    });
     return payload.sub!;
   };
 }
