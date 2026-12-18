@@ -42,7 +42,7 @@ Small groups that help each other. A person can be in many circles.
 - A voter who leaves: their vote counts until they leave. Once everyone still in the circle has voted, the seats of those who left go to the winning side. On a tie they go to neither side and the poll restarts with the current members.
 - A poll ends early as soon as the outcome is certain. Every poll closes after **14 days**; then only the votes cast count, and two thirds of them pass it. A silent member can't block a circle.
 - **Removing someone** is a poll too: a member opens it with the fingerprint of a written reason; two thirds of the other members remove them (or two thirds of the votes cast after 14 days). The person concerned doesn't vote. Voting no keeps them. Whether, and when, an app offers this (for example only after agreed terms were missed) is up to the app.
-- **Guests:** a member can add a Society4 member from outside as a guest for up to 90 days, for example to stand in for someone. A guest can see requests and help, and their help counts, but they can't ask, vote, or build shared history.
+- **Guests:** a member can add a Society4 member from outside as a guest, for example to stand in for someone. A guest can see requests and help, and their help counts, but they can't ask, vote, or build shared history. The app sets the longest stay when the circle is made (default 90 days); members can only make it shorter.
 - Up to 50 members per circle.
 - Everyone who was in a circle at the same time shares history, also after leaving (`hasHistory`). Apps can use this; recovery doesn't, since it only accepts approvers you named.
 

@@ -383,6 +383,24 @@ contract CirclesTest is Test {
         circles.addGuest(k, f, uint64(block.timestamp + 91 days));
     }
 
+    function test_appSetsItsOwnGuestTime() public {
+        vm.prank(alice);
+        uint256 k = circles.createWithRules(DAYCARE_RULES, 0, 365 days);
+        assertEq(circles.maxGuestTime(k), 365 days);
+        vm.prank(alice);
+        circles.addGuest(k, f, uint64(block.timestamp + 200 days));
+        assertTrue(circles.isGuest(k, f));
+
+        vm.prank(alice);
+        circles.setGuestTime(k, 30 days); // shorter: fine
+        vm.prank(alice);
+        vm.expectRevert(Circles.BadGuestTime.selector);
+        circles.setGuestTime(k, 60 days); // longer again: refused
+        vm.prank(alice);
+        vm.expectRevert(Circles.BadGuestTime.selector);
+        circles.addGuest(k, f, uint64(block.timestamp + 31 days));
+    }
+
     function _invite(uint256 k, address by, uint256 person) internal {
         vm.prank(by);
         circles.invite(k, person);

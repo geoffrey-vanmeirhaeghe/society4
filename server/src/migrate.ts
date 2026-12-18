@@ -37,6 +37,8 @@ export const migrationAbi = parseAbi([
   "function importCircle(bytes32 agreement, uint64 createdAt, uint256 creator) returns (uint256)",
   "function joinRule(uint256 circle) view returns (uint8)",
   "function importJoinRule(uint256 circle, uint8 rule)",
+  "function maxGuestTime(uint256 circle) view returns (uint64)",
+  "function importGuestTime(uint256 circle, uint64 maxStay)",
   "function importJoin(uint256 circle, uint256 person)",
   "function importLeave(uint256 circle, uint256 person)",
   "event Joined(uint256 indexed circle, uint256 indexed person)",
@@ -86,7 +88,7 @@ export interface Snapshot {
   people: { key: Address; member: boolean; joinedAt: string; vouches: number; backupKey: Address; frozen: boolean; revoked: boolean; approvers?: string[] }[];
   vouches: [string, string][]; // [vouchee, voucher]
   plugins: Address[];
-  circles: { agreement: Hex; createdAt: string; creator: string; joinRule?: number }[];
+  circles: { agreement: Hex; createdAt: string; creator: string; joinRule?: number; guestTime?: string }[];
   circleHistory: ["join" | "leave", string, string][]; // in the order it happened: [what, circle, person]
   requestBatches: { root: Hex; windowStart: string; windowEnd: string; anchoredAt: string; leaves: number }[];
   apps: { owner: string; server: Address; conversationThreshold: number; lastWindowEnd: string }[];
@@ -145,6 +147,7 @@ export async function snapshot(client: PublicClient, c: Contracts, fromBlock = 0
       createdAt: s(info.createdAt),
       creator: s(info.creator),
       joinRule: await read<number>(c.circles, "joinRule", [BigInt(i)]),
+      guestTime: String(await read<bigint>(c.circles, "maxGuestTime", [BigInt(i)])),
     });
   }
   const joins = await logs(client, c.circles, "Joined", fromBlock, block);
@@ -255,6 +258,8 @@ export async function replay(
     for (const [i, ci] of snap.circles.entries()) {
       await send(c.circles, "importCircle", [ci.agreement, BigInt(ci.createdAt), BigInt(ci.creator)]);
       if (ci.joinRule) await send(c.circles, "importJoinRule", [BigInt(i + 1), ci.joinRule]);
+      if (ci.guestTime && ci.guestTime !== String(90 * 24 * 3600))
+        await send(c.circles, "importGuestTime", [BigInt(i + 1), BigInt(ci.guestTime)]);
     }
     for (const [what, circle, person] of snap.circleHistory) {
       await send(c.circles, what === "join" ? "importJoin" : "importLeave", [BigInt(circle), BigInt(person)]);

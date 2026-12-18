@@ -28,7 +28,7 @@ import {IHistory} from "./IHistory.sol";
 contract Circles is IHistory {
     uint32 public constant MAX_MEMBERS = 50;
     uint64 public constant POLL_DURATION = 14 days;
-    uint64 public constant MAX_GUEST_TIME = 90 days;
+    uint64 public constant DEFAULT_GUEST_TIME = 90 days; // used when the app sets no length
 
     /// @notice How many members must say yes before an invited person can join.
     uint8 public constant JOIN_ANY_MEMBER = 0; // the one who invites is enough
@@ -95,6 +95,7 @@ contract Circles is IHistory {
 
     mapping(uint256 => mapping(uint256 => uint64)) public guestUntil; // circle => person => end of their stay
     mapping(uint256 => mapping(uint256 => bool)) public wasGuest; // circle => person => ever a guest
+    mapping(uint256 => uint64) private _guestTime; // circle => longest guest stay (0 = default)
 
     event ImportClosed();
     event CircleCreated(uint256 indexed circle, uint256 indexed creator, bytes32 agreement);
@@ -114,6 +115,7 @@ contract Circles is IHistory {
     event RemovalRejected(uint256 indexed circle, uint256 indexed poll);
     event GuestAdded(uint256 indexed circle, uint256 indexed person, uint256 indexed by, uint64 until);
     event GuestEnded(uint256 indexed circle, uint256 indexed person);
+    event GuestTimeChanged(uint256 indexed circle, uint64 maxStay);
 
     error NotMember();
     error NotAdmin();
@@ -148,6 +150,12 @@ contract Circles is IHistory {
     /// @notice Start a circle with an agreement and a joining rule (JOIN_*). The app the circle is
     ///         made in decides which rule it offers.
     function createWithRule(bytes32 agreement, uint8 rule) public returns (uint256 circle) {
+        return createWithRules(agreement, rule, 0);
+    }
+
+    /// @notice Start a circle with an agreement, a joining rule and the longest stay for guests
+    ///         (seconds; 0 = the default of 90 days). The app the circle is made in decides both.
+    function createWithRules(bytes32 agreement, uint8 rule, uint64 maxGuestStay) public returns (uint256 circle) {
         uint256 me = _member();
         if (agreement == 0) revert EmptyAgreement();
         if (rule > JOIN_EVERYONE) revert BadRule();
@@ -157,6 +165,10 @@ contract Circles is IHistory {
             Circle({agreement: agreement, memberCount: 0, createdAt: uint64(block.timestamp), creator: me});
         emit CircleCreated(circle, me, agreement);
         if (rule != JOIN_ANY_MEMBER) emit JoinRuleChanged(circle, rule);
+        if (maxGuestStay != 0) {
+            _guestTime[circle] = maxGuestStay;
+            emit GuestTimeChanged(circle, maxGuestStay);
+        }
         _join(circle, me);
     }
 
@@ -202,14 +214,29 @@ contract Circles is IHistory {
 
     // ---------------------------------------------------------------- guests
 
+    /// @notice The longest a guest can stay in this circle at a time.
+    function maxGuestTime(uint256 circle) public view returns (uint64) {
+        uint64 t = _guestTime[circle];
+        return t == 0 ? DEFAULT_GUEST_TIME : t;
+    }
+
+    /// @notice Make the longest guest stay shorter (any member can). Like the joining rule, it never
+    ///         gets looser, so a few members can't open the circle up for everyone else.
+    function setGuestTime(uint256 circle, uint64 maxStay) external {
+        _inCircle(circle);
+        if (maxStay == 0 || maxStay > maxGuestTime(circle)) revert BadGuestTime();
+        _guestTime[circle] = maxStay;
+        emit GuestTimeChanged(circle, maxStay);
+    }
+
     /// @notice Add a Society4 member from outside the circle as a guest, for example to stand in for
     ///         someone. A guest can help, but can't vote, isn't a member and builds no shared history.
-    ///         At most 90 days at a time; adding them again extends the stay.
+    ///         At most the circle's guest time (default 90 days) at a time; adding them again extends the stay.
     function addGuest(uint256 circle, uint256 person, uint64 until) external {
         uint256 me = _inCircle(circle);
         if (isCircleMember[circle][person]) revert AlreadyInCircle();
         if (!identity.person(person).member || identity.frozen(person)) revert NotMember();
-        if (until <= block.timestamp || until > block.timestamp + MAX_GUEST_TIME) revert BadGuestTime();
+        if (until <= block.timestamp || uint256(until) > block.timestamp + maxGuestTime(circle)) revert BadGuestTime();
         guestUntil[circle][person] = until;
         wasGuest[circle][person] = true;
         emit GuestAdded(circle, person, me, until);
@@ -304,6 +331,12 @@ contract Circles is IHistory {
         if (rule > JOIN_EVERYONE) revert BadRule();
         joinRule[circle] = rule;
         emit JoinRuleChanged(circle, rule);
+    }
+
+    function importGuestTime(uint256 circle, uint64 maxStay) external {
+        _importer();
+        _guestTime[circle] = maxStay;
+        emit GuestTimeChanged(circle, maxStay);
     }
 
     function importLeave(uint256 circle, uint256 person) external {
