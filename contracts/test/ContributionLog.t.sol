@@ -138,6 +138,20 @@ contract ContributionLogTest is Test {
         );
     }
 
+    function test_guestHelpAfterTheStayDoesntCount() public {
+        vm.prank(bob);
+        circles.addGuest(CIRCLE, e, uint64(block.timestamp + 7 days));
+        vm.warp(block.timestamp + 10 days); // the stay ended 3 days ago
+        entries[3] = ContributionLog.Entry(CIRCLE, e, d, ROTATION, keccak256("fri 14-18"));
+        leaves[3] = clog.leaf(entries[3]);
+        uint256 batch = _anchor();
+        vm.warp(block.timestamp + 30 days);
+        assertEq(
+            uint8(clog.status(batch, entries[3], _proof(3), _req(entries[3]))),
+            uint8(ContributionLog.Status.NotInCircle)
+        );
+    }
+
     // ------------------------------------------------------------ app review
 
     function test_newAppCannotLogUntilApproved() public {

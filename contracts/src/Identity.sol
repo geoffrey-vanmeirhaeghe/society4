@@ -433,6 +433,18 @@ contract Identity {
         _markReady(id, newKey, r);
     }
 
+    /// @notice Last resort, when someone has no backup, no plugin and no named approvers left: the
+    ///         core team confirms the request after checking who it is (for example in person).
+    ///         It waits 14 days like every recovery, alerts the owner, and the old key can cancel it.
+    ///         The recovery records the core team's address as its plugin.
+    function approveRecoveryByCore(uint256 id, address newKey) external onlyAdmin {
+        Request storage r = _requests[id][recoveryRound[id]][newKey];
+        if (!r.requested) revert NoRequest();
+        if (r.readyAt != 0) revert AlreadyReady();
+        r.plugin = msg.sender;
+        _markReady(id, newKey, r);
+    }
+
     /// @notice After the wait, anyone can complete the recovery.
     function completeRecovery(uint256 id, address newKey) external returns (uint256 recoveryId) {
         uint256 round = recoveryRound[id];

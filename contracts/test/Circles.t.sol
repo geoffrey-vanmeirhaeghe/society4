@@ -282,8 +282,19 @@ contract CirclesTest is Test {
         circles.proposeAgreement(k, OTHER_RULES);
         vm.warp(block.timestamp + 14 days);
         vm.prank(bob);
-        circles.proposeAgreement(k, OTHER_RULES); // closes the old one first (1 of 1 cast: passes)
+        circles.proposeAgreement(k, OTHER_RULES); // closes the old one first (1 of 3 voted: too few, rejected)
         assertEq(circles.openPoll(k).agreement, OTHER_RULES);
+        assertEq(circles.circleInfo(k).agreement, DAYCARE_RULES);
+    }
+
+    function test_oneVoteCannotRewriteTheRules() public {
+        uint256 k = _circleOf3();
+        _add(k, dave);
+        vm.prank(alice);
+        circles.proposeAgreement(k, NEW_RULES); // alice's yes: 1 of 4
+        vm.warp(block.timestamp + 14 days);
+        circles.closePoll(k);
+        assertEq(circles.circleInfo(k).agreement, DAYCARE_RULES); // turnout below half: old rules stay
     }
 
     // ------------------------------------------------------------ joining rules
@@ -350,9 +361,22 @@ contract CirclesTest is Test {
         _add(k, erin);
         vm.prank(alice);
         circles.proposeRemoval(k, e, REASON); // 1 of 4: not yet
+        vm.prank(bob);
+        circles.voteRemoval(k, true);
         vm.warp(block.timestamp + 14 days);
-        circles.closeRemoval(k); // 1 of 1 cast
+        circles.closeRemoval(k); // 2 of 4 voted (half), both yes
         assertFalse(circles.isCircleMember(k, e));
+    }
+
+    function test_oneVoteCannotRemoveSomeone() public {
+        uint256 k = _circleOf3();
+        _add(k, dave);
+        _add(k, erin);
+        vm.prank(alice);
+        circles.proposeRemoval(k, e, REASON); // only alice votes
+        vm.warp(block.timestamp + 14 days);
+        circles.closeRemoval(k);
+        assertTrue(circles.isCircleMember(k, e)); // 1 of 4 voted: too few
     }
 
     // ------------------------------------------------------------ guests
@@ -374,6 +398,31 @@ contract CirclesTest is Test {
 
         vm.warp(block.timestamp + 7 days);
         assertFalse(circles.isGuest(k, f));
+    }
+
+    function test_guestsFollowTheJoiningRule() public {
+        uint8 everyone = circles.JOIN_EVERYONE();
+        vm.prank(alice);
+        uint256 k = circles.createWithRule(DAYCARE_RULES, everyone);
+        _invite(k, alice, b);
+        vm.prank(bob);
+        circles.accept(k);
+        uint64 until = uint64(block.timestamp + 7 days);
+        vm.prank(alice);
+        circles.addGuest(k, f, until); // alice's yes: not enough
+        assertFalse(circles.isGuest(k, f));
+        vm.prank(bob);
+        circles.addGuest(k, f, until); // bob says yes to the same stay
+        assertTrue(circles.isGuest(k, f));
+
+        // Extending needs everyone again.
+        uint64 later = uint64(block.timestamp + 30 days);
+        vm.prank(alice);
+        circles.addGuest(k, f, later);
+        vm.warp(until);
+        assertFalse(circles.isGuest(k, f)); // the stay ended hard
+        assertTrue(circles.wasGuestAt(k, f, until - 1));
+        assertFalse(circles.wasGuestAt(k, f, until + 2 days));
     }
 
     function test_guestStayIsLimited() public {

@@ -20,13 +20,29 @@ contract PasskeyAccount {
     /// @notice Counts actions, so a signed action can only be used once.
     uint256 public nonce;
 
+    /// @notice A move to a new passkey only takes effect after this wait, so a tricked signature
+    ///         can't take the account at once. The current passkey can cancel it in the meantime.
+    uint64 public constant PASSKEY_DELAY = 48 hours;
+
+    struct PendingPasskey {
+        bytes32 qx;
+        bytes32 qy;
+        uint64 readyAt; // zero when nothing is waiting
+    }
+
+    PendingPasskey public pendingPasskey;
+
     event Executed(uint256 indexed nonce, address indexed target, address relayer);
     event PasskeyChanged(bytes32 qx, bytes32 qy);
+    event PasskeyChangeRequested(bytes32 qx, bytes32 qy, uint64 readyAt);
+    event PasskeyChangeCancelled();
 
     error Expired();
     error BadSignature();
     error OnlySelf();
     error ZeroPasskey();
+    error NotWaiting();
+    error StillWaiting();
 
     constructor(bytes32 qx_, bytes32 qy_) {
         _setPasskey(qx_, qy_);
@@ -57,10 +73,31 @@ contract PasskeyAccount {
         emit Executed(n, target, msg.sender);
     }
 
-    /// @notice Move to a new passkey, for example a new phone. Only through a signed action.
+    /// @notice Ask to move to a new passkey, for example a new phone. Only through a signed action.
+    ///         It takes effect after 48 hours (completePasskeyChange); a new request replaces an old one.
     function setPasskey(bytes32 qx_, bytes32 qy_) external {
         if (msg.sender != address(this)) revert OnlySelf();
-        _setPasskey(qx_, qy_);
+        if (qx_ == 0 && qy_ == 0) revert ZeroPasskey();
+        uint64 readyAt = uint64(block.timestamp) + PASSKEY_DELAY;
+        pendingPasskey = PendingPasskey(qx_, qy_, readyAt);
+        emit PasskeyChangeRequested(qx_, qy_, readyAt);
+    }
+
+    /// @notice Finish a passkey move once the wait is over. Anyone may submit it.
+    function completePasskeyChange() external {
+        PendingPasskey memory p = pendingPasskey;
+        if (p.readyAt == 0) revert NotWaiting();
+        if (block.timestamp < p.readyAt) revert StillWaiting();
+        delete pendingPasskey;
+        _setPasskey(p.qx, p.qy);
+    }
+
+    /// @notice Stop a passkey move that is still waiting. Only through a signed action.
+    function cancelPasskeyChange() external {
+        if (msg.sender != address(this)) revert OnlySelf();
+        if (pendingPasskey.readyAt == 0) revert NotWaiting();
+        delete pendingPasskey;
+        emit PasskeyChangeCancelled();
     }
 
     /// @notice What the passkey signs. Tied to this chain, this account and this nonce.

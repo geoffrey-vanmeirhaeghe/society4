@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildApi } from "../src/api.js";
+import { toFunctionSelector } from "viem";
 
 const IDENTITY = "0x1111111111111111111111111111111111111111";
 const WALLET = "0x2222222222222222222222222222222222222222";
@@ -106,5 +107,9 @@ describe("paying fees needs a login, within limits", () => {
     expect((await post("/actions/challenge", action(IDENTITY), "ann")).statusCode).toBe(200); // free
     expect((await post("/actions", { ...action(IDENTITY), auth }, "bert")).statusCode).toBe(200);
     expect((await post("/actions", { ...action(IDENTITY), auth }, "cas")).statusCode).toBe(429); // daily limit
+    // Cancelling still works when the limits are used up.
+    const cancel = { ...action(IDENTITY), data: toFunctionSelector("function cancelRecovery()"), auth };
+    expect((await post("/actions", cancel, "ann")).statusCode).toBe(200);
+    expect((await post("/actions", cancel, "cas")).statusCode).toBe(200);
   });
 });

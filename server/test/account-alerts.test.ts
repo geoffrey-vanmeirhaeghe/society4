@@ -72,4 +72,25 @@ describe.skipIf(!hasAnvil)("account alerts", { timeout: 30_000 }, () => {
     ]);
     expect(await checkAccounts(db, pub, identity)).toBe(0); // nothing twice
   });
+
+  it("alerts the owner when their wallet is asked to move to a new passkey", async () => {
+    const db = await testDb();
+    const artifact = JSON.parse(readFileSync(new URL("PasskeyAccount.sol/PasskeyAccount.json", OUT), "utf8"));
+    const hash = await as(ADMIN).deployContract({ abi: artifact.abi, bytecode: artifact.bytecode.object, args: [`0x${"11".repeat(32)}`, `0x${"22".repeat(32)}`] });
+    const wallet = (await pub.waitForTransactionReceipt({ hash })).contractAddress!;
+    await db.query("INSERT INTO people (person_id, wallet) VALUES ('bea', $1)", [wallet]);
+    await checkAccounts(db, pub, identity); // first run: start from now
+
+    // The wallet can only ask this of itself (a signed action); stand in for that here.
+    await pub.request({ method: "anvil_impersonateAccount", params: [wallet] } as never);
+    await pub.request({ method: "anvil_setBalance", params: [wallet, "0xde0b6b3a7640000"] } as never);
+    const w = createWalletClient({ chain: foundry, transport: http(rpcUrl), account: wallet });
+    await pub.waitForTransactionReceipt({
+      hash: await w.writeContract({ address: wallet, abi: artifact.abi, functionName: "setPasskey", args: [`0x${"33".repeat(32)}`, `0x${"44".repeat(32)}`] } as never),
+    });
+    await checkAccounts(db, pub, identity);
+
+    const { rows } = await db.query<{ topic: string }>("SELECT topic FROM notifications WHERE person_id = 'bea' ORDER BY id");
+    expect(rows.map((r) => r.topic)).toEqual(["recovery.started", "recovery.started"]);
+  });
 });

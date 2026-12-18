@@ -369,6 +369,32 @@ contract IdentityTest is Test {
         assertEq(id.recovery(0).plugin, eid);
     }
 
+    function test_coreTeamIsTheLastResortAndAlsoWaits() public {
+        _request(a, newPhone);
+        vm.prank(bob);
+        vm.expectRevert(Identity.NotAdmin.selector);
+        id.approveRecoveryByCore(a, newPhone);
+
+        vm.prank(admin);
+        id.approveRecoveryByCore(a, newPhone);
+        vm.expectRevert(Identity.RecoveryNotReady.selector);
+        id.completeRecovery(a, newPhone);
+        vm.warp(block.timestamp + 14 days);
+        id.completeRecovery(a, newPhone);
+        assertEq(id.person(a).key, newPhone);
+    }
+
+    function test_ownerCancelsACoreRecovery() public {
+        _request(a, newPhone);
+        vm.prank(admin);
+        id.approveRecoveryByCore(a, newPhone);
+        vm.prank(alice);
+        id.cancelRecovery();
+        vm.warp(block.timestamp + 14 days);
+        vm.expectRevert(Identity.RecoveryNotReady.selector);
+        id.completeRecovery(a, newPhone);
+    }
+
     function test_onlyPluginsApproveAsPlugin() public {
         _request(a, newPhone);
         vm.prank(bob);

@@ -97,6 +97,24 @@ contract Circles is IHistory {
     mapping(uint256 => mapping(uint256 => bool)) public wasGuest; // circle => person => ever a guest
     mapping(uint256 => uint64) private _guestTime; // circle => longest guest stay (0 = default)
 
+    /// @notice Help from a guest counts if it was logged during their stay, or within this time after.
+    uint64 public constant GUEST_GRACE = 1 days;
+
+    struct GuestStay {
+        uint64 from;
+        uint64 until;
+    }
+
+    struct GuestOffer {
+        uint64 until; // the proposed end of the stay; zero when nothing is proposed
+        uint32 approvals;
+        uint256 round;
+    }
+
+    mapping(uint256 => mapping(uint256 => GuestStay[])) private _stays; // circle => person => stays
+    mapping(uint256 => mapping(uint256 => GuestOffer)) private _guestOffers; // circle => person
+    mapping(uint256 => mapping(uint256 => mapping(uint256 => mapping(uint256 => bool)))) private _approvedGuest; // circle => person => round => member
+
     event ImportClosed();
     event CircleCreated(uint256 indexed circle, uint256 indexed creator, bytes32 agreement);
     event Invited(uint256 indexed circle, uint256 indexed person, uint256 indexed by);
@@ -116,6 +134,9 @@ contract Circles is IHistory {
     event GuestAdded(uint256 indexed circle, uint256 indexed person, uint256 indexed by, uint64 until);
     event GuestEnded(uint256 indexed circle, uint256 indexed person);
     event GuestTimeChanged(uint256 indexed circle, uint64 maxStay);
+    event GuestApproved(
+        uint256 indexed circle, uint256 indexed person, uint256 indexed by, uint64 until, uint32 approvals
+    );
 
     error NotMember();
     error NotAdmin();
@@ -229,14 +250,33 @@ contract Circles is IHistory {
         emit GuestTimeChanged(circle, maxStay);
     }
 
-    /// @notice Add a Society4 member from outside the circle as a guest, for example to stand in for
-    ///         someone. A guest can help, but can't vote, isn't a member and builds no shared history.
-    ///         At most the circle's guest time (default 90 days) at a time; adding them again extends the stay.
+    /// @notice Propose, or say yes to, a Society4 member from outside the circle as a guest until a
+    ///         given time, for example to stand in for someone. A guest can help, but can't vote, isn't
+    ///         a member and builds no shared history. Adding or extending a guest needs the same yeses
+    ///         as the circle's joining rule; members say yes by calling this with the same end time.
+    ///         A stay lasts at most the circle's guest time (default 90 days) from now, and ends hard.
     function addGuest(uint256 circle, uint256 person, uint64 until) external {
         uint256 me = _inCircle(circle);
         if (isCircleMember[circle][person]) revert AlreadyInCircle();
         if (!identity.person(person).member || identity.frozen(person)) revert NotMember();
         if (until <= block.timestamp || uint256(until) > block.timestamp + maxGuestTime(circle)) revert BadGuestTime();
+        GuestOffer storage o = _guestOffers[circle][person];
+        if (o.until != until) {
+            o.round += 1;
+            o.until = until;
+            o.approvals = 0;
+        }
+        if (_approvedGuest[circle][person][o.round][me]) revert AlreadyVoted();
+        _approvedGuest[circle][person][o.round][me] = true;
+        o.approvals += 1;
+        emit GuestApproved(circle, person, me, until, o.approvals);
+        if (o.approvals < approvalsNeeded(circle)) return;
+
+        o.until = 0;
+        o.round += 1;
+        GuestStay[] storage stays = _stays[circle][person];
+        if (block.timestamp < guestUntil[circle][person]) stays[stays.length - 1].until = until; // extend
+        else stays.push(GuestStay(uint64(block.timestamp), until));
         guestUntil[circle][person] = until;
         wasGuest[circle][person] = true;
         emit GuestAdded(circle, person, me, until);
@@ -246,6 +286,10 @@ contract Circles is IHistory {
     function endGuest(uint256 circle, uint256 person) external {
         uint256 me = _member();
         if (me != person && !isCircleMember[circle][me]) revert NotInCircle();
+        if (block.timestamp < guestUntil[circle][person]) {
+            GuestStay[] storage stays = _stays[circle][person];
+            stays[stays.length - 1].until = uint64(block.timestamp);
+        }
         guestUntil[circle][person] = 0;
         emit GuestEnded(circle, person);
     }
@@ -420,6 +464,21 @@ contract Circles is IHistory {
         return block.timestamp < guestUntil[circle][person];
     }
 
+    /// @notice Whether a person was a guest of a circle at a given time (with a day's grace after the
+    ///         stay, for help logged at the very end of it).
+    function wasGuestAt(uint256 circle, uint256 person, uint256 time) external view returns (bool) {
+        GuestStay[] storage stays = _stays[circle][person];
+        for (uint256 i = stays.length; i > 0; i--) {
+            GuestStay storage st = stays[i - 1];
+            if (st.from <= time && time <= uint256(st.until) + GUEST_GRACE) return true;
+        }
+        return false;
+    }
+
+    function guestStays(uint256 circle, uint256 person) external view returns (GuestStay[] memory) {
+        return _stays[circle][person];
+    }
+
     /// @notice The open removal poll, if any (person is zero when none is open).
     function openRemoval(uint256 circle) external view returns (Removal memory) {
         return _removals[circle][removalCount[circle]];
@@ -530,7 +589,9 @@ contract Circles is IHistory {
         bytes32 agreement = p.agreement;
         p.agreement = 0;
         uint256 cast = uint256(p.yes) + p.no;
-        if (cast > 0 && uint256(p.yes) * 3 >= cast * 2) {
+        // At least half of the voters still in the circle must have voted; below that the old rules stay.
+        uint256 seats = uint256(p.voters) - p.departed;
+        if (cast > 0 && cast * 2 >= seats && uint256(p.yes) * 3 >= cast * 2) {
             _circles[circle].agreement = agreement;
             emit AgreementChanged(circle, agreement);
         } else {
@@ -566,7 +627,8 @@ contract Circles is IHistory {
     function _closeRemoval(uint256 circle, uint256 n) private {
         Removal storage r = _removals[circle][n];
         uint256 cast = uint256(r.yes) + r.no;
-        _finishRemoval(circle, n, cast > 0 && uint256(r.yes) * 3 >= cast * 2);
+        // At least half of the other members must have voted; below that the person stays.
+        _finishRemoval(circle, n, cast > 0 && cast * 2 >= r.voters && uint256(r.yes) * 3 >= cast * 2);
     }
 
     function _finishRemoval(uint256 circle, uint256 n, bool remove) private {

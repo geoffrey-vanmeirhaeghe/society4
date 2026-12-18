@@ -112,6 +112,13 @@ contract PasskeyAccountTest is Test {
         uint256 deadline = block.timestamp + 1 hours;
         account.execute(address(account), call, deadline, _sign(phoneKey, address(account), call, 0, deadline));
 
+        // Nothing changes for 48 hours.
+        vm.expectRevert(PasskeyAccount.StillWaiting.selector);
+        account.completePasskeyChange();
+        vm.warp(block.timestamp + 48 hours);
+        account.completePasskeyChange();
+        deadline = block.timestamp + 1 hours;
+
         // The old phone no longer works, the new one does.
         bytes memory join = abi.encodeCall(Identity.requestToJoin, ());
         WebAuthn.WebAuthnAuth memory oldAuth = _sign(phoneKey, address(id), join, 1, deadline);
@@ -120,6 +127,19 @@ contract PasskeyAccountTest is Test {
 
         account.execute(address(id), join, deadline, _sign(newPhone, address(id), join, 1, deadline));
         assertEq(id.idOf(address(account)), 1);
+    }
+
+    function test_oldPasskeyCancelsAMove() public {
+        (uint256 x, uint256 y) = vm.publicKeyP256(0xBAD);
+        bytes memory call = abi.encodeCall(PasskeyAccount.setPasskey, (bytes32(x), bytes32(y)));
+        uint256 deadline = block.timestamp + 1 hours;
+        account.execute(address(account), call, deadline, _sign(phoneKey, address(account), call, 0, deadline));
+
+        bytes memory stop = abi.encodeCall(PasskeyAccount.cancelPasskeyChange, ());
+        account.execute(address(account), stop, deadline, _sign(phoneKey, address(account), stop, 1, deadline));
+        vm.warp(block.timestamp + 48 hours);
+        vm.expectRevert(PasskeyAccount.NotWaiting.selector);
+        account.completePasskeyChange();
     }
 
     function test_onlyTheWalletItselfChangesPasskey() public {

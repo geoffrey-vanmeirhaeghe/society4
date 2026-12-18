@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-// Account alerts (backbone only). Watches the Identity contract and alerts the owner of an account,
+// Account alerts (backbone only). Watches the Identity contract and every hidden wallet, and alerts the owner of an account,
 // by push and email, whenever something starts to change who controls it. Every such change waits
 // (48 hours to 14 days) and can be cancelled from the app, so these alerts are what makes the wait
 // worth anything.
@@ -7,7 +7,7 @@
 // Alerts go out when it matters, not on every request: a recovery request alone proves nothing
 // (anyone can make one), so the alert comes with the first approval by a named approver, or when
 // a plugin approves. That keeps the alert rare, so people take it seriously.
-import { parseAbi, type Address, type PublicClient } from "viem";
+import { parseAbi, parseAbiItem, type Address, type PublicClient } from "viem";
 import type { Db } from "./db.js";
 import { notify, type Topic } from "./notifications.js";
 
@@ -23,6 +23,9 @@ export const identityEventsAbi = parseAbi([
   "event KeyChanged(uint256 indexed id, address oldKey, address newKey)",
   "event FraudDeclared(uint256 indexed recoveryId, uint256 indexed id)",
 ]);
+
+/** A hidden wallet asked to move to a new passkey (it waits 48 hours, and the old passkey can cancel). */
+const passkeyChangeRequested = parseAbiItem("event PasskeyChangeRequested(bytes32 qx, bytes32 qy, uint64 readyAt)");
 
 const CURSOR = "account-alerts";
 const STEP = 5_000n;
@@ -75,9 +78,14 @@ export async function checkAccounts(db: Db, client: PublicClient, identity: Addr
   const keyAt = async (id: bigint, block: bigint) =>
     ((await client.readContract({ address: identity, abi: identityEventsAbi, functionName: "person", args: [id], blockNumber: block })) as { key: Address }).key;
 
+  // Passkey moves in any wallet. Only wallets we know as someone's account match a person below.
+  const walletLogs = await client.getLogs({ event: passkeyChangeRequested, fromBlock: from, toBlock: to });
+  const alerts: ([Topic, Address] | undefined)[] = [];
+  for (const l of logs) alerts.push(await alertFor(l, keyAt));
+  for (const l of walletLogs) alerts.push(["recovery.started", l.address]);
+
   let queued = 0;
-  for (const l of logs) {
-    const alert = await alertFor(l, keyAt);
+  for (const alert of alerts) {
     if (!alert) continue;
     const [topic, wallet] = alert;
     const { rows: people } = await db.query<{ person_id: string }>("SELECT person_id FROM people WHERE lower(wallet) = $1", [wallet.toLowerCase()]);

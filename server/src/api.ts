@@ -1,7 +1,7 @@
 // HTTP API the app's screens call. People never handle keys or fees: their phone signs with a
 // passkey, and this server submits the action and pays.
 import Fastify, { type FastifyInstance } from "fastify";
-import { isAddress, isHex, type Address, type Hex } from "viem";
+import { isAddress, isHex, toFunctionSelector, type Address, type Hex } from "viem";
 import type { ChainClient, WebAuthnAuth } from "./chain.js";
 import type { Db } from "./db.js";
 import { parseEvent, recordEvent, verifySignature } from "./login-events.js";
@@ -30,9 +30,27 @@ export interface ApiDeps {
   chainLimits?: { verify: PersonVerifier; perPersonPerHour: number; perDay: number };
 }
 
+/**
+ * Actions that protect someone: cancelling a recovery or key change, cancelling a wallet passkey
+ * move, and objecting to an entry. These never count towards the hourly or daily limit, so an
+ * attacker can't use up the limit to stop someone from cancelling. They have a separate, generous
+ * hourly limit per person instead.
+ */
+export const PROTECTIVE = new Set(
+  [
+    "function cancelRecovery()",
+    "function cancelPasskeyChange()",
+    "function object(uint256 batch, (uint256 circle, uint256 helper, uint256 helped, bytes32 request, bytes32 details) entry, bytes32[] proof, bytes32 reason)",
+  ].map((f) => toFunctionSelector(f)),
+);
+export const PROTECTIVE_PER_HOUR = 20;
+
+export const isProtective = (data: unknown) => typeof data === "string" && PROTECTIVE.has(data.slice(0, 10).toLowerCase() as Hex);
+
 /** Counts paid calls: per person per hour, and for the whole server per day. In memory. */
 export class FeeLimiter {
   private hours = new Map<string, number[]>();
+  private protective = new Map<string, number[]>();
   private day = { start: 0, count: 0 };
   constructor(
     private perPersonPerHour: number,
@@ -47,6 +65,14 @@ export class FeeLimiter {
     recent.push(now);
     this.hours.set(person, recent);
     this.day.count += 1;
+    return undefined;
+  }
+  /** A protective action (see PROTECTIVE): outside the normal limits, with its own hourly one. */
+  takeProtective(person: string, now = Date.now()): string | undefined {
+    const recent = (this.protective.get(person) ?? []).filter((t) => now - t < 3_600_000);
+    if (recent.length >= PROTECTIVE_PER_HOUR) return "too many cancels this hour; try again later";
+    recent.push(now);
+    this.protective.set(person, recent);
     return undefined;
   }
 }
@@ -112,7 +138,9 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
         }
         // Asking for a challenge costs nothing; creating a wallet or relaying does.
         if (req.url.startsWith("/actions/challenge")) return;
-        const refused = limiter!.take(person);
+        const body = req.body as { data?: unknown } | undefined;
+        const refused =
+          req.url.startsWith("/actions") && isProtective(body?.data) ? limiter!.takeProtective(person) : limiter!.take(person);
         if (refused) {
           req.log.warn({ person }, refused);
           return reply.code(429).send({ error: refused });
