@@ -1,5 +1,6 @@
-# One-command install for an app team:  S4_DATA_KEY=$(openssl rand -base64 32) docker compose up -d
-# Keep S4_DATA_KEY safe: without it the stored details can't be read.
+# The Society4 backbone in one command:
+#   S4_ADMIN_KEY=$(openssl rand -base64 32) S4_LOGIN_URL=https://login.example docker compose up -d
+# Keep S4_ADMIN_KEY safe: it opens the admin page (/admin).
 services:
   db:
     image: postgres:17-alpine
@@ -19,35 +20,28 @@ services:
     build: ./server
     environment:
       DATABASE_URL: postgres://society4:${POSTGRES_PASSWORD:-society4}@db:5432/society4
-      S4_DATA_KEY: ${S4_DATA_KEY:?Set S4_DATA_KEY to a base64 32-byte key, e.g. openssl rand -base64 32}
-      # Optional: leave S4_RPC_URL empty to run without the chain.
+      S4_ADMIN_KEY: ${S4_ADMIN_KEY:?Set S4_ADMIN_KEY to a long random secret, e.g. openssl rand -base64 32}
+      # The Society4 login (Keycloak). Apps prove who logged in to them with its tokens.
+      S4_LOGIN_URL: ${S4_LOGIN_URL:-}
+      S4_LOGIN_ISSUER: ${S4_LOGIN_ISSUER:-}
+      S4_LOGIN_CLIENT_SECRET: ${S4_LOGIN_CLIENT_SECRET:-}
+      S4_LOGIN_EVENTS_SECRET: ${S4_LOGIN_EVENTS_SECRET:-}
+      # Optional: leave S4_RPC_URL empty to run without the chain. S4_SERVER_KEY is the log's writer.
       S4_RPC_URL: ${S4_RPC_URL:-}
       S4_SERVER_KEY: ${S4_SERVER_KEY:-}
-      S4_APP_ID: ${S4_APP_ID:-}
-      S4_IDENTITY: ${S4_IDENTITY:-}
-      S4_CIRCLES: ${S4_CIRCLES:-}
-      S4_CONTRIBUTION_LOG: ${S4_CONTRIBUTION_LOG:-}
-      S4_PASSKEY_FACTORY: ${S4_PASSKEY_FACTORY:-}
-      # Only on the backbone's own server: messages from the Society4 login (see login/README.md).
-      S4_LOGIN_EVENTS_SECRET: ${S4_LOGIN_EVENTS_SECRET:-}
-      S4_LOGIN_URL: ${S4_LOGIN_URL:-}
-      S4_LOGIN_CLIENT_SECRET: ${S4_LOGIN_CLIENT_SECRET:-}
-      # Shared event channel (backbone only): a JSON list of apps, and the Ed25519 signing key.
+      S4_LOG: ${S4_LOG:-}
+      # Shared event channel: a JSON list of apps, and the Ed25519 signing key.
       # Make a key once: node -e "console.log(require('crypto').generateKeyPairSync('ed25519').privateKey.export({format:'der',type:'pkcs8'}).toString('base64'))"
       S4_EVENT_SUBSCRIBERS: ${S4_EVENT_SUBSCRIBERS:-}
       S4_EVENTS_SIGNING_KEY: ${S4_EVENTS_SIGNING_KEY:-}
-      # Notifications (backbone only). Push: make Web Push keys once with npx web-push generate-vapid-keys.
+      # Notifications. Push: make Web Push keys once with npx web-push generate-vapid-keys.
       # Email: an EU SMTP provider, e.g. smtps://user:pass@smtp.example.eu:465. No SMS.
       S4_VAPID_PUBLIC_KEY: ${S4_VAPID_PUBLIC_KEY:-}
       S4_VAPID_PRIVATE_KEY: ${S4_VAPID_PRIVATE_KEY:-}
       S4_SMTP_URL: ${S4_SMTP_URL:-}
       S4_MAIL_FROM: ${S4_MAIL_FROM:-}
-      # Shared request service (backbone only): the RequestLog contract, and the web origins of
-      # Society4 apps whose passkey signatures count, comma-separated (e.g. https://daycare.society4.be).
-      S4_REQUEST_LOG: ${S4_REQUEST_LOG:-}
-      S4_PASSKEY_ORIGINS: ${S4_PASSKEY_ORIGINS:-}
-      # The domain the Society4 passkeys belong to (the login's parent domain, e.g. society4.be).
-      S4_PASSKEY_RP_ID: ${S4_PASSKEY_RP_ID:-}
+      # Login client ids whose tokens may manage a person's devices and notifications here.
+      S4_ACCEPTED_CLIENTS: ${S4_ACCEPTED_CLIENTS:-}
     ports:
       - "3000:3000"
     depends_on:

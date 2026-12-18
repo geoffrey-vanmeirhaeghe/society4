@@ -2,14 +2,13 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { buildApi } from "../src/api.js";
-import { createPendingWallets, keycloakAdmin, verifySignature } from "../src/login-events.js";
+import { keycloakAdmin, verifySignature } from "../src/login-events.js";
+import { linkPerson, registerApp } from "../src/intake.js";
 import { testDb } from "./helpers.js";
 
 const SECRET = "test-secret-test-secret-test-secret-1";
 const X = ("0x" + "11".repeat(32)) as `0x${string}`;
 const Y = ("0x" + "22".repeat(32)) as `0x${string}`;
-const X2 = ("0x" + "33".repeat(32)) as `0x${string}`;
-const WALLET = "0x2222222222222222222222222222222222222222" as const;
 
 const sign = (body: string, t = Math.floor(Date.now() / 1000), secret = SECRET) =>
   `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${body}`).digest("hex")}`;
@@ -22,7 +21,7 @@ const deleted = (id: string, personId = "p1") => ({ id, type: "person.deleted", 
 
 async function setup() {
   const db = await testDb();
-  const app = buildApi({ allowedTargets: [], loginEvents: { db, secret: SECRET } });
+  const app = buildApi({ loginEvents: { db, secret: SECRET } });
   const send = (event: object, signature?: string) => {
     const body = JSON.stringify(event);
     return app.inject({
@@ -32,11 +31,7 @@ async function setup() {
       payload: body,
     });
   };
-  const made: string[] = [];
-  const chain = { createWallet: async (qx: string) => (made.push(qx), WALLET) };
-  const synced: [string, string][] = [];
-  const login = { setIdentity: async (p: string, w: string) => void synced.push([p, w]), contact: async () => undefined };
-  return { db, send, chain, made, login, synced };
+  return { db, send };
 }
 
 describe("messages from the Society4 login", () => {
@@ -61,18 +56,13 @@ describe("messages from the Society4 login", () => {
     expect((await send(passkey("e2", "p1", "c", "0x1234" as never))).statusCode).toBe(400);
   });
 
-  it("makes the wallet from the person's first passkey, and puts it in their login profile", async () => {
-    const { send, db, chain, made, login, synced } = await setup();
+  it("gives a new person their Society4 number, and ignores passkeys (no wallets in phase 1)", async () => {
+    const { send, db } = await setup();
     expect((await send(registered("e1"))).statusCode).toBe(204);
-    expect((await send(passkey("e2"))).statusCode).toBe(204);
-    expect(await createPendingWallets(db, chain, login)).toBe(1);
-    expect(made).toEqual([X]);
-    expect(synced).toEqual([["p1", WALLET]]);
-    // A second passkey doesn't make a second wallet.
-    await send(passkey("e3", "p1", "cred-2", X2));
-    expect(await createPendingWallets(db, chain, login)).toBe(0);
-    expect(made).toEqual([X]);
-    expect(synced).toHaveLength(1);
+    expect((await send(registered("e2", "p2"))).statusCode).toBe(204);
+    expect((await send(passkey("e3"))).statusCode).toBe(204);
+    const { rows } = await db.query<{ login_id: string; number: string }>("SELECT login_id, number::text FROM people ORDER BY number");
+    expect(rows.map((r) => [r.login_id, r.number])).toEqual([["p1", "1"], ["p2", "2"]]);
   });
 
   it("doesn't keep the email address", async () => {
@@ -83,56 +73,48 @@ describe("messages from the Society4 login", () => {
   });
 
   it("handles a repeated message only once", async () => {
-    const { send, db, chain, made } = await setup();
-    await send(passkey("e1"));
-    await send(passkey("e1"));
-    await createPendingWallets(db, chain);
-    expect(made).toHaveLength(1);
+    const { send, db } = await setup();
+    await send(registered("e1"));
+    await send(registered("e1", "p2"));
+    expect((await db.query("SELECT * FROM people")).rows).toHaveLength(1);
     expect((await db.query("SELECT * FROM login_events")).rows).toHaveLength(1);
   });
 
-  it("keeps trying when the chain or the login is briefly unavailable", async () => {
-    const { send, db, chain, made, synced, login } = await setup();
-    await send(passkey("e1"));
-    const quiet = { warn: () => {} };
-    expect(await createPendingWallets(db, { createWallet: async () => { throw new Error("rpc down"); } }, login, quiet)).toBe(0);
-    await createPendingWallets(db, chain, { setIdentity: async () => { throw new Error("login down"); } }, quiet);
-    expect(synced).toHaveLength(0);
-    await createPendingWallets(db, chain, login, quiet);
-    expect(made).toHaveLength(1);
-    expect(synced).toEqual([["p1", WALLET]]);
-  });
-
-  it("forgets the person when they delete their account", async () => {
+  it("deletes the link between the person and their number when they delete their account", async () => {
     const { send, db } = await setup();
-    await send(passkey("e1"));
+    await send(registered("e1"));
+    const { id } = await registerApp(db, { name: "Daycare", team: "T", codeUrl: "https://x.example/code", loginClient: "daycare" });
+    await linkPerson(db, id, "p1");
     await send(deleted("e2"));
     expect((await db.query("SELECT * FROM people")).rows).toHaveLength(0);
-    expect((await db.query("SELECT * FROM passkeys")).rows).toHaveLength(0);
+    expect((await db.query("SELECT * FROM app_people")).rows).toHaveLength(0);
+    // Signing up again gives a new number: nothing links the two.
+    await send(registered("e3"));
+    expect((await db.query<{ number: string }>("SELECT number::text FROM people")).rows[0].number).toBe("2");
   });
 
   it("is switched off on app servers (no secret, no endpoint)", async () => {
-    const res = await buildApi({ allowedTargets: [] }).inject({ method: "POST", url: "/login-events", payload: {} });
+    const res = await buildApi({}).inject({ method: "POST", url: "/login-events", payload: {} });
     expect(res.statusCode).toBe(404);
   });
 
-  it("writes the identity into the login with the backbone's own account, keeping other profile fields", async () => {
-    const calls: { url: string; init?: RequestInit }[] = [];
+  it("resets an account at the login: passkeys removed, logged out, email to make a new one", async () => {
+    const calls: { url: string; method: string; body?: string }[] = [];
     const fake = (async (url: string, init?: RequestInit) => {
-      calls.push({ url, init });
+      calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined });
       if (url.endsWith("/token")) return Response.json({ access_token: "tok", expires_in: 300 });
-      if (!init?.method) return Response.json({ id: "p1", firstName: "Ann", attributes: { contactPreference: ["push"] } });
+      if (url.endsWith("/credentials")) return Response.json([{ id: "c1", type: "webauthn-passwordless" }, { id: "c2", type: "otp" }]);
       return new Response(null, { status: 204 });
     }) as typeof fetch;
     const admin = keycloakAdmin({ url: "http://login", realm: "society4", clientId: "society4-backbone", clientSecret: "s" }, fake);
-    await admin.setIdentity("p1", WALLET);
-    const put = calls.find((c) => c.init?.method === "PUT")!;
-    expect(put.url).toBe("http://login/admin/realms/society4/users/p1");
-    expect(JSON.parse(put.init!.body as string)).toEqual({
-      id: "p1",
-      firstName: "Ann",
-      attributes: { contactPreference: ["push"], society4Identity: [WALLET] },
-    });
-    expect((put.init!.headers as Record<string, string>).Authorization).toBe("Bearer tok");
+    expect(await admin.resetAccount("p1")).toBe(true);
+    const user = "http://login/admin/realms/society4/users/p1";
+    expect(calls.slice(1).map((c) => `${c.method} ${c.url}`)).toEqual([
+      `GET ${user}/credentials`,
+      `DELETE ${user}/credentials/c1`,
+      `POST ${user}/logout`,
+      `PUT ${user}/execute-actions-email?lifespan=86400`,
+    ]);
+    expect(JSON.parse(calls.at(-1)!.body!)).toEqual(["webauthn-register-passwordless"]);
   });
 });

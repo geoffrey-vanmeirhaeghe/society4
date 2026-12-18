@@ -170,22 +170,15 @@ test("the same person logs in again later with only their passkey", async () => 
   await shot(page, "4-back-in-app");
 });
 
-test("once the backbone has made the wallet, every app gets it in the person's tokens", async () => {
-  const wallet = "0x" + "ab".repeat(20);
+test("the backbone can read a person's email when one must go out, with its own account", async () => {
   const admin = keycloakAdmin({
     url: LOGIN,
     realm: "society4",
     clientId: "society4-backbone",
     clientSecret: process.env.SOCIETY4_BACKBONE_CLIENT_SECRET ?? "local-backbone-secret-local-backbone-1",
   });
-  await admin.setIdentity(firstDevice.personId, wallet);
-  const { page, ctx } = firstDevice;
-  await ctx.clearCookies();
-  const verifier = await startLogin(page);
-  await page.locator("#authenticateWebAuthnButton").click();
-  const tokens = await finishLogin(page, verifier);
-  assert.equal(decodeJwt(tokens.access_token).society4_identity, wallet);
-  assert.equal(decodeJwt(tokens.access_token).name, "Ann Peeters", "the rest of the profile is untouched");
+  const contact = await admin.contact(firstDevice.personId);
+  assert.equal(contact.email, email);
 });
 
 test("the backbone account can't log people in or act as an app", async () => {

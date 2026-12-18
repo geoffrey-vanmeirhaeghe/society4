@@ -83,14 +83,14 @@ describe("the shared event channel", () => {
 
   it("publishes the public key apps use to check messages", async () => {
     const key = signer();
-    const res = await buildApi({ allowedTargets: [], events: { subscribers: [], signer: key } }).inject({ url: "/events/public-key" });
+    const res = await buildApi({ events: { subscribers: [], signer: key } }).inject({ url: "/events/public-key" });
     expect(res.json().keys[0]).toMatchObject({ kty: "OKP", crv: "Ed25519", x: key.publicJwk().x });
   });
 
   it("when someone deletes their account at the login, every app is told", async () => {
     const db = await testDb();
     const SECRET = "test-secret-test-secret-test-secret-1";
-    const app = buildApi({ allowedTargets: [], loginEvents: { db, secret: SECRET }, events: { subscribers: [daycare], signer: signer() } });
+    const app = buildApi({ loginEvents: { db, secret: SECRET }, events: { subscribers: [daycare], signer: signer() } });
     const body = JSON.stringify({ id: "e1", type: "person.deleted", time: 1, realm: "society4", personId: "p9" });
     const t = Math.floor(Date.now() / 1000);
     const sig = `t=${t},v1=${createHmac("sha256", SECRET).update(`${t}.${body}`).digest("hex")}`;

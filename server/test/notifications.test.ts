@@ -23,7 +23,7 @@ function fakeSenders(opts: { push?: (d: Device) => PushResult; email?: string; l
 
 async function setup() {
   const db = await testDb();
-  const app = buildApi({ allowedTargets: [], people: { db, verify: async (t) => (t === "ann-token" ? "ann" : Promise.reject(new Error("bad"))) } });
+  const app = buildApi({ people: { db, verify: async (t) => (t === "ann-token" ? "ann" : Promise.reject(new Error("bad"))) } });
   const as = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: object, token = "ann-token") =>
     app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
   return { db, as };

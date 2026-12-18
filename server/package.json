@@ -2,7 +2,7 @@
   "name": "@society4/server",
   "version": "0.1.0",
   "private": true,
-  "description": "Society4 app server: encrypted data store and contribution batches",
+  "description": "Society4 backbone: apps, circles and contributions, written to the Society4 log on-chain",
   "license": "EUPL-1.2",
   "type": "module",
   "engines": {
@@ -16,7 +16,6 @@
     "migrate": "node dist/migrate.js"
   },
   "dependencies": {
-    "@openzeppelin/merkle-tree": "^1.0.8",
     "fastify": "^5.12.10",
     "jose": "^6.3.1",
     "nodemailer": "^10.6.7",
