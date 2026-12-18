@@ -35,6 +35,8 @@ export const migrationAbi = parseAbi([
   "function circleCount() view returns (uint256)",
   "function circleInfo(uint256 circle) view returns (Circle)",
   "function importCircle(bytes32 agreement, uint64 createdAt, uint256 creator) returns (uint256)",
+  "function joinRule(uint256 circle) view returns (uint8)",
+  "function importJoinRule(uint256 circle, uint8 rule)",
   "function importJoin(uint256 circle, uint256 person)",
   "function importLeave(uint256 circle, uint256 person)",
   "event Joined(uint256 indexed circle, uint256 indexed person)",
@@ -84,7 +86,7 @@ export interface Snapshot {
   people: { key: Address; member: boolean; joinedAt: string; vouches: number; backupKey: Address; frozen: boolean; revoked: boolean; approvers?: string[] }[];
   vouches: [string, string][]; // [vouchee, voucher]
   plugins: Address[];
-  circles: { agreement: Hex; createdAt: string; creator: string }[];
+  circles: { agreement: Hex; createdAt: string; creator: string; joinRule?: number }[];
   circleHistory: ["join" | "leave", string, string][]; // in the order it happened: [what, circle, person]
   requestBatches: { root: Hex; windowStart: string; windowEnd: string; anchoredAt: string; leaves: number }[];
   apps: { owner: string; server: Address; conversationThreshold: number; lastWindowEnd: string }[];
@@ -138,7 +140,12 @@ export async function snapshot(client: PublicClient, c: Contracts, fromBlock = 0
   const circles: Snapshot["circles"] = [];
   for (let i = 1; i <= (await count(c.circles, "circleCount")); i++) {
     const info = await read<{ agreement: Hex; createdAt: bigint; creator: bigint }>(c.circles, "circleInfo", [BigInt(i)]);
-    circles.push({ agreement: info.agreement, createdAt: s(info.createdAt), creator: s(info.creator) });
+    circles.push({
+      agreement: info.agreement,
+      createdAt: s(info.createdAt),
+      creator: s(info.creator),
+      joinRule: await read<number>(c.circles, "joinRule", [BigInt(i)]),
+    });
   }
   const joins = await logs(client, c.circles, "Joined", fromBlock, block);
   const leaves = await logs(client, c.circles, "Left", fromBlock, block);
@@ -245,7 +252,10 @@ export async function replay(
 
   // Circles and their history only replay on a circles contract that has none yet (history is one ordered story).
   if (Number(await read<bigint>(c.circles, "circleCount")) === 0) {
-    for (const ci of snap.circles) await send(c.circles, "importCircle", [ci.agreement, BigInt(ci.createdAt), BigInt(ci.creator)]);
+    for (const [i, ci] of snap.circles.entries()) {
+      await send(c.circles, "importCircle", [ci.agreement, BigInt(ci.createdAt), BigInt(ci.creator)]);
+      if (ci.joinRule) await send(c.circles, "importJoinRule", [BigInt(i + 1), ci.joinRule]);
+    }
     for (const [what, circle, person] of snap.circleHistory) {
       await send(c.circles, what === "join" ? "importJoin" : "importLeave", [BigInt(circle), BigInt(person)]);
     }

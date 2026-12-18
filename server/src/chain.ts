@@ -34,7 +34,10 @@ export const identityAbi = parseAbi([
   "function frozen(uint256 id) view returns (bool)",
 ]);
 
-export const circlesAbi = parseAbi(["function membersOf(uint256 circle) view returns (uint256[])"]);
+export const circlesAbi = parseAbi([
+  "function membersOf(uint256 circle) view returns (uint256[])",
+  "function isGuest(uint256 circle, uint256 person) view returns (bool)",
+]);
 
 export const passkeyAccountAbi = parseAbi([
   "struct WebAuthnAuth { bytes32 r; bytes32 s; uint256 challengeIndex; uint256 typeIndex; bytes authenticatorData; string clientDataJSON; }",
@@ -203,6 +206,9 @@ export function chainDirectory(db: Db, chain: ChainClient) {
       );
       const byWallet = new Map(rows.map((r) => [r.wallet, r.person_id]));
       return ids.map((personId, i) => ({ personId, loginId: byWallet.get(keys[i].toLowerCase()) }));
+    },
+    async isGuest(circle: bigint, person: bigint) {
+      return (await read({ address: circles, abi: circlesAbi, functionName: "isGuest", args: [circle, person] })) as boolean;
     },
   };
 }

@@ -26,6 +26,8 @@ contract CirclesTest is Test {
 
     bytes32 constant DAYCARE_RULES = keccak256("Daycare: one afternoon per family per week. Bridge up to 3 months.");
     bytes32 constant NEW_RULES = keccak256("Daycare: one afternoon per family per week. Bridge up to 2 months.");
+    bytes32 constant OTHER_RULES = keccak256("Daycare: two afternoons per family per month.");
+    bytes32 constant REASON = keccak256("Missed 3 agreed turns after the circle conversation.");
 
     function setUp() public {
         id = new Identity(admin);
@@ -243,6 +245,147 @@ contract CirclesTest is Test {
         circles.leave(k);
         _add(k, carol); // joined after bob left
         assertFalse(circles.hasHistory(b, c));
+    }
+
+    // ------------------------------------------------------------ poll deadline
+
+    function test_silentMemberCannotBlockForever() public {
+        uint256 k = _circleOf3();
+        _add(k, dave);
+        _add(k, erin);
+        vm.prank(alice);
+        circles.proposeAgreement(k, NEW_RULES);
+        vm.prank(bob);
+        circles.vote(k, true);
+        vm.prank(carol);
+        circles.vote(k, true);
+        vm.prank(dave);
+        circles.vote(k, false);
+        // erin never votes: 3 of 5 isn't two thirds yet
+
+        vm.expectRevert(Circles.PollStillOpen.selector);
+        circles.closePoll(k);
+        vm.warp(block.timestamp + 14 days);
+        vm.prank(erin);
+        vm.expectRevert(Circles.NoPoll.selector);
+        circles.vote(k, false);
+        circles.closePoll(k); // 3 of the 4 votes cast
+        assertEq(circles.circleInfo(k).agreement, NEW_RULES);
+    }
+
+    function test_expiredPollMakesRoomForANewOne() public {
+        uint256 k = _circleOf3();
+        vm.prank(alice);
+        circles.proposeAgreement(k, NEW_RULES);
+        vm.prank(bob);
+        vm.expectRevert(Circles.PollAlreadyOpen.selector);
+        circles.proposeAgreement(k, OTHER_RULES);
+        vm.warp(block.timestamp + 14 days);
+        vm.prank(bob);
+        circles.proposeAgreement(k, OTHER_RULES); // closes the old one first (1 of 1 cast: passes)
+        assertEq(circles.openPoll(k).agreement, OTHER_RULES);
+    }
+
+    // ------------------------------------------------------------ joining rules
+
+    function test_everyoneMustSayYesWhenTheRuleSaysSo() public {
+        uint8 everyone = circles.JOIN_EVERYONE();
+        vm.prank(alice);
+        uint256 k = circles.createWithRule(DAYCARE_RULES, everyone);
+        _invite(k, alice, b);
+        vm.prank(bob);
+        circles.accept(k); // a circle of 1: alice's yes is everyone
+        _invite(k, alice, c);
+        vm.prank(carol);
+        vm.expectRevert(Circles.NotEnoughApprovals.selector);
+        circles.accept(k);
+        vm.prank(bob);
+        circles.approveInvite(k, c);
+        vm.prank(carol);
+        circles.accept(k);
+        assertTrue(circles.isCircleMember(k, c));
+    }
+
+    function test_joinRuleOnlyGetsStricter() public {
+        uint256 k = _daycare();
+        (uint8 twoThirds, uint8 any) = (circles.JOIN_TWO_THIRDS(), circles.JOIN_ANY_MEMBER());
+        vm.startPrank(alice);
+        circles.setJoinRule(k, twoThirds);
+        vm.expectRevert(Circles.BadRule.selector);
+        circles.setJoinRule(k, any);
+    }
+
+    // ------------------------------------------------------------ removal
+
+    function test_twoThirdsRemoveAMember() public {
+        uint256 k = _circleOf3();
+        _add(k, dave);
+        vm.prank(alice);
+        circles.proposeRemoval(k, d, REASON);
+        vm.prank(dave);
+        vm.expectRevert(Circles.NotAVoter.selector); // the person concerned doesn't vote
+        circles.voteRemoval(k, false);
+        vm.prank(bob);
+        circles.voteRemoval(k, true); // 2 of 3 others
+        assertFalse(circles.isCircleMember(k, d));
+        assertTrue(circles.wasMember(k, d));
+    }
+
+    function test_circleCanVoteToKeepSomeone() public {
+        uint256 k = _circleOf3();
+        _add(k, dave);
+        vm.prank(alice);
+        circles.proposeRemoval(k, d, REASON);
+        vm.prank(bob);
+        circles.voteRemoval(k, false);
+        vm.prank(carol);
+        circles.voteRemoval(k, false);
+        assertTrue(circles.isCircleMember(k, d));
+        assertEq(circles.openRemoval(k).person, 0);
+    }
+
+    function test_removalClosesAfter14DaysOnVotesCast() public {
+        uint256 k = _circleOf3();
+        _add(k, dave);
+        _add(k, erin);
+        vm.prank(alice);
+        circles.proposeRemoval(k, e, REASON); // 1 of 4: not yet
+        vm.warp(block.timestamp + 14 days);
+        circles.closeRemoval(k); // 1 of 1 cast
+        assertFalse(circles.isCircleMember(k, e));
+    }
+
+    // ------------------------------------------------------------ guests
+
+    function test_guestCanStandInButNotVote() public {
+        uint256 k = _circleOf3();
+        vm.prank(alice);
+        circles.addGuest(k, f, uint64(block.timestamp + 7 days));
+        assertTrue(circles.isGuest(k, f));
+        assertTrue(circles.wasGuest(k, f));
+        assertFalse(circles.isCircleMember(k, f));
+        assertFalse(circles.hasHistory(a, f));
+
+        vm.prank(alice);
+        circles.proposeAgreement(k, NEW_RULES);
+        vm.prank(frank);
+        vm.expectRevert(Circles.NotInCircle.selector);
+        circles.vote(k, true);
+
+        vm.warp(block.timestamp + 7 days);
+        assertFalse(circles.isGuest(k, f));
+    }
+
+    function test_guestStayIsLimited() public {
+        uint256 k = _circleOf3();
+        vm.prank(alice);
+        vm.expectRevert(Circles.BadGuestTime.selector);
+        circles.addGuest(k, f, uint64(block.timestamp + 91 days));
+    }
+
+    function _invite(uint256 k, address by, uint256 person) internal {
+        vm.prank(by);
+        circles.invite(k, person);
     }
 
     // ------------------------------------------------------------ helpers

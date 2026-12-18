@@ -19,6 +19,8 @@ export interface Directory {
   personOf(loginId: string): Promise<bigint | undefined>;
   /** Current members of a circle; loginId is known for people who use the Society4 login. */
   members(circle: bigint): Promise<{ personId: bigint; loginId?: string }[]>;
+  /** Whether the person is a guest of the circle right now (a stand-in from outside). */
+  isGuest?(circle: bigint, person: bigint): Promise<boolean>;
 }
 
 export class RequestError extends Error {
@@ -68,6 +70,12 @@ async function inCircle(dir: Directory, circle: bigint, person: bigint) {
   const members = await dir.members(circle);
   if (!members.some((m) => m.personId === person)) throw new RequestError(403, "you're not in this circle");
   return members;
+}
+
+/** Members, and guests standing in from outside: they may see requests and help, not ask. */
+async function inCircleOrGuest(dir: Directory, circle: bigint, person: bigint) {
+  if (await dir.isGuest?.(circle, person)) return;
+  await inCircle(dir, circle, person);
 }
 
 interface RequestRow {
@@ -154,7 +162,7 @@ export async function joinRequest(db: Db, dir: Directory, loginId: string, id: s
 /** Take a helper's spot (offer and claim). When all spots are taken, the request is full. */
 export async function offerHelp(db: Db, dir: Directory, loginId: string, id: string) {
   const person = await me(dir, loginId);
-  await inCircle(dir, BigInt((await load(db, id)).circle_id), person);
+  await inCircleOrGuest(dir, BigInt((await load(db, id)).circle_id), person);
   const askers = await db.transaction(async (tx) => {
     const r = await load(tx, id, true);
     if (r.state !== "open") throw new RequestError(409, "this request is no longer open");
@@ -196,7 +204,7 @@ export async function cancelRequest(db: Db, loginId: string, id: string) {
 
 /** Requests in a circle, for its members only. Cancelled ones are left out. */
 export async function listRequests(db: Db, key: Buffer, dir: Directory, loginId: string, circle: bigint): Promise<RequestView[]> {
-  await inCircle(dir, circle, await me(dir, loginId));
+  await inCircleOrGuest(dir, circle, await me(dir, loginId));
   const { rows } = await db.query<RequestRow>(
     `SELECT * FROM requests WHERE circle_id = $1 AND state <> 'cancelled' ORDER BY id DESC LIMIT 200`,
     [circle.toString()],

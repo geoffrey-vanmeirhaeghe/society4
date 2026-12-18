@@ -9,18 +9,31 @@ import {IHistory} from "./IHistory.sol";
 ///         A person can be in many circles.
 ///
 ///         - A circle has an agreement. Its text lives off-chain; only its fingerprint (hash) is here.
-///         - Members invite people; the invited person accepts.
+///         - Members invite people; the invited person accepts. How many members must say yes first
+///           is the circle's joining rule: any one member, two thirds, or everyone.
 ///         - Changing the agreement is a poll. Its voters are the members when the poll opens;
 ///           it passes with two thirds of them. Newcomers don't vote on polls already open.
 ///           A voter who leaves: their vote counts until they leave. Once everyone still in the circle
 ///           has voted, their seat goes to the winning side; on a tie, to neither, and the poll restarts.
-///         - Everyone who was ever in a circle together shares history. Identity uses that to decide
-///           who may confirm a recovery.
+///         - Every poll closes after 14 days. Then only the votes cast count: two thirds of them pass it.
+///         - A circle can remove a member by a removal poll (two thirds, same 14 days; the person
+///           concerned doesn't vote). Voting no keeps them. Whether and when an app offers this is up
+///           to the app: the backbone only provides the building block.
+///         - A circle can add a guest: a Society4 member from outside who stands in for a while.
+///           Guests can help, but don't vote, aren't members and build no shared history.
+///         - Everyone who was ever in a circle together shares history (apps can use this).
 ///
 ///         The contribution log itself is not here: app servers batch entries and anchor one
 ///         fingerprint per time window (a later piece).
 contract Circles is IHistory {
     uint32 public constant MAX_MEMBERS = 50;
+    uint64 public constant POLL_DURATION = 14 days;
+    uint64 public constant MAX_GUEST_TIME = 90 days;
+
+    /// @notice How many members must say yes before an invited person can join.
+    uint8 public constant JOIN_ANY_MEMBER = 0; // the one who invites is enough
+    uint8 public constant JOIN_TWO_THIRDS = 1;
+    uint8 public constant JOIN_EVERYONE = 2;
 
     struct Circle {
         bytes32 agreement; // fingerprint of the current agreement text
@@ -41,6 +54,16 @@ contract Circles is IHistory {
         uint32 yes;
         uint32 no;
         uint32 departed; // voters who left; their seats go to the winning side
+        uint64 closesAt; // after this, only the votes cast count
+    }
+
+    struct Removal {
+        uint256 person; // who would be removed; zero when no removal poll is open
+        bytes32 reason; // fingerprint of the reason, written down off-chain
+        uint32 voters; // members when the poll opened, minus the person concerned
+        uint32 yes;
+        uint32 no;
+        uint64 closesAt;
     }
 
     Identity public immutable identity;
@@ -61,6 +84,18 @@ contract Circles is IHistory {
 
     mapping(uint256 => mapping(uint256 => bool)) private _shared; // person => person => were in a circle together
 
+    mapping(uint256 => uint8) public joinRule; // circle => JOIN_*
+    mapping(uint256 => mapping(uint256 => uint256)) private _inviteRound; // circle => person => round
+    mapping(uint256 => mapping(uint256 => uint32)) public inviteApprovals; // circle => person => yeses this round
+    mapping(uint256 => mapping(uint256 => mapping(uint256 => mapping(uint256 => bool)))) private _approvedInvite; // circle => person => round => member
+
+    mapping(uint256 => uint256) public removalCount; // circle => removal polls opened
+    mapping(uint256 => mapping(uint256 => Removal)) private _removals; // circle => removal poll number
+    mapping(uint256 => mapping(uint256 => mapping(uint256 => uint8))) private _removalVoter; // circle => poll => person
+
+    mapping(uint256 => mapping(uint256 => uint64)) public guestUntil; // circle => person => end of their stay
+    mapping(uint256 => mapping(uint256 => bool)) public wasGuest; // circle => person => ever a guest
+
     event ImportClosed();
     event CircleCreated(uint256 indexed circle, uint256 indexed creator, bytes32 agreement);
     event Invited(uint256 indexed circle, uint256 indexed person, uint256 indexed by);
@@ -71,6 +106,14 @@ contract Circles is IHistory {
     event PollRejected(uint256 indexed circle, uint256 indexed poll);
     event PollTied(uint256 indexed circle, uint256 indexed poll);
     event AgreementChanged(uint256 indexed circle, bytes32 agreement);
+    event JoinRuleChanged(uint256 indexed circle, uint8 rule);
+    event InviteApproved(uint256 indexed circle, uint256 indexed person, uint256 indexed by, uint32 approvals);
+    event RemovalOpened(uint256 indexed circle, uint256 indexed poll, uint256 indexed person, bytes32 reason);
+    event RemovalVoted(uint256 indexed circle, uint256 indexed poll, uint256 indexed voter, bool remove);
+    event Removed(uint256 indexed circle, uint256 indexed person, uint256 indexed poll);
+    event RemovalRejected(uint256 indexed circle, uint256 indexed poll);
+    event GuestAdded(uint256 indexed circle, uint256 indexed person, uint256 indexed by, uint64 until);
+    event GuestEnded(uint256 indexed circle, uint256 indexed person);
 
     error NotMember();
     error NotAdmin();
@@ -85,6 +128,10 @@ contract Circles is IHistory {
     error PollAlreadyOpen();
     error NotAVoter();
     error AlreadyVoted();
+    error BadRule();
+    error NotEnoughApprovals();
+    error PollStillOpen();
+    error BadGuestTime();
 
     constructor(Identity identity_) {
         identity = identity_;
@@ -92,49 +139,145 @@ contract Circles is IHistory {
 
     // ---------------------------------------------------------------- forming
 
-    /// @notice Start a circle with an agreement. You are its first member.
+    /// @notice Start a circle with an agreement. You are its first member. Anyone you invite can join
+    ///         at once; use createWithRule for a stricter joining rule.
     function create(bytes32 agreement) external returns (uint256 circle) {
+        return createWithRule(agreement, JOIN_ANY_MEMBER);
+    }
+
+    /// @notice Start a circle with an agreement and a joining rule (JOIN_*). The app the circle is
+    ///         made in decides which rule it offers.
+    function createWithRule(bytes32 agreement, uint8 rule) public returns (uint256 circle) {
         uint256 me = _member();
         if (agreement == 0) revert EmptyAgreement();
+        if (rule > JOIN_EVERYONE) revert BadRule();
         circle = ++circleCount;
+        joinRule[circle] = rule;
         _circles[circle] =
             Circle({agreement: agreement, memberCount: 0, createdAt: uint64(block.timestamp), creator: me});
         emit CircleCreated(circle, me, agreement);
+        if (rule != JOIN_ANY_MEMBER) emit JoinRuleChanged(circle, rule);
         _join(circle, me);
     }
 
-    /// @notice Invite a Society4 member into a circle you're in.
+    /// @notice Invite a Society4 member into a circle you're in. Your invite counts as your yes.
     function invite(uint256 circle, uint256 person) external {
         uint256 me = _inCircle(circle);
         if (isCircleMember[circle][person]) revert AlreadyInCircle();
         if (!identity.person(person).member) revert NotMember();
-        isInvited[circle][person] = true;
-        emit Invited(circle, person, me);
+        if (!isInvited[circle][person]) {
+            isInvited[circle][person] = true;
+            emit Invited(circle, person, me);
+        }
+        _approveInvite(circle, person, me);
+    }
+
+    /// @notice Say yes to someone another member invited (for circles that need more than one yes).
+    function approveInvite(uint256 circle, uint256 person) external {
+        uint256 me = _inCircle(circle);
+        if (!isInvited[circle][person]) revert NotInvited();
+        _approveInvite(circle, person, me);
     }
 
     /// @notice Accept an invite. Accepting means agreeing to the circle's current agreement.
+    ///         Works once enough members said yes, as the circle's joining rule asks.
     function accept(uint256 circle) external {
         uint256 me = _member();
         if (!isInvited[circle][me]) revert NotInvited();
+        if (inviteApprovals[circle][me] < approvalsNeeded(circle)) revert NotEnoughApprovals();
         isInvited[circle][me] = false;
+        _inviteRound[circle][me] += 1;
+        inviteApprovals[circle][me] = 0;
         _join(circle, me);
+    }
+
+    /// @notice Make the joining rule stricter (any member can). A rule never gets looser: that
+    ///         would let a few members open the door for everyone else.
+    function setJoinRule(uint256 circle, uint8 rule) external {
+        _inCircle(circle);
+        if (rule > JOIN_EVERYONE || rule < joinRule[circle]) revert BadRule();
+        joinRule[circle] = rule;
+        emit JoinRuleChanged(circle, rule);
+    }
+
+    // ---------------------------------------------------------------- guests
+
+    /// @notice Add a Society4 member from outside the circle as a guest, for example to stand in for
+    ///         someone. A guest can help, but can't vote, isn't a member and builds no shared history.
+    ///         At most 90 days at a time; adding them again extends the stay.
+    function addGuest(uint256 circle, uint256 person, uint64 until) external {
+        uint256 me = _inCircle(circle);
+        if (isCircleMember[circle][person]) revert AlreadyInCircle();
+        if (!identity.person(person).member || identity.frozen(person)) revert NotMember();
+        if (until <= block.timestamp || until > block.timestamp + MAX_GUEST_TIME) revert BadGuestTime();
+        guestUntil[circle][person] = until;
+        wasGuest[circle][person] = true;
+        emit GuestAdded(circle, person, me, until);
+    }
+
+    /// @notice End a guest's stay early (any member, or the guest themselves).
+    function endGuest(uint256 circle, uint256 person) external {
+        uint256 me = _member();
+        if (me != person && !isCircleMember[circle][me]) revert NotInCircle();
+        guestUntil[circle][person] = 0;
+        emit GuestEnded(circle, person);
+    }
+
+    // ---------------------------------------------------------------- removal
+
+    /// @notice Open a poll to remove a member, with the fingerprint of a written reason. Passes with
+    ///         two thirds of the other members, or of the votes cast after 14 days. Your own vote
+    ///         counts as yes. One removal poll at a time per circle.
+    function proposeRemoval(uint256 circle, uint256 person, bytes32 reason) external {
+        uint256 me = _inCircle(circle);
+        if (!isCircleMember[circle][person] || person == me) revert NotInCircle();
+        if (reason == 0) revert EmptyAgreement();
+        uint256 open = removalCount[circle];
+        if (_removals[circle][open].person != 0) {
+            if (block.timestamp < _removals[circle][open].closesAt) revert PollAlreadyOpen();
+            _closeRemoval(circle, open);
+        }
+        uint256 n = ++removalCount[circle];
+        uint256[] storage people = _members[circle];
+        for (uint256 i = 0; i < people.length; i++) {
+            if (people[i] != person) _removalVoter[circle][n][people[i]] = NOT_VOTED;
+        }
+        _removals[circle][n] = Removal({
+            person: person,
+            reason: reason,
+            voters: uint32(people.length - 1),
+            yes: 0,
+            no: 0,
+            closesAt: uint64(block.timestamp) + POLL_DURATION
+        });
+        emit RemovalOpened(circle, n, person, reason);
+        _voteRemoval(circle, n, me, true);
+    }
+
+    /// @notice Vote on the open removal poll. No means: keep them.
+    function voteRemoval(uint256 circle, bool remove) external {
+        uint256 me = _inCircle(circle);
+        uint256 n = removalCount[circle];
+        Removal storage r = _removals[circle][n];
+        if (r.person == 0 || block.timestamp >= r.closesAt) revert NoPoll();
+        _voteRemoval(circle, n, me, remove);
+    }
+
+    /// @notice After 14 days anyone can close a removal poll: two thirds of the votes cast decide.
+    function closeRemoval(uint256 circle) external {
+        uint256 n = removalCount[circle];
+        Removal storage r = _removals[circle][n];
+        if (r.person == 0) revert NoPoll();
+        if (block.timestamp < r.closesAt) revert PollStillOpen();
+        _closeRemoval(circle, n);
     }
 
     /// @notice Leave a circle. Your shared history with its members stays.
     function leave(uint256 circle) external {
         uint256 me = _inCircle(circle);
         _remove(circle, me);
-
-        uint256 n = pollCount[circle];
-        Poll storage p = _polls[circle][n];
-        uint8 status = _voter[circle][n][me];
-        if (p.agreement != 0 && status != NOT_A_VOTER) {
-            if (status == VOTED_YES) p.yes -= 1;
-            else if (status == VOTED_NO) p.no -= 1;
-            p.departed += 1;
-            _voter[circle][n][me] = NOT_A_VOTER;
-            _settle(circle, n);
-        }
+        _leftRemovalPoll(circle, me);
+        _leftAgreementPoll(circle, me);
     }
 
     // ---------------------------------------------------------------- moving networks
@@ -156,6 +299,13 @@ contract Circles is IHistory {
         _join(circle, person);
     }
 
+    function importJoinRule(uint256 circle, uint8 rule) external {
+        _importer();
+        if (rule > JOIN_EVERYONE) revert BadRule();
+        joinRule[circle] = rule;
+        emit JoinRuleChanged(circle, rule);
+    }
+
     function importLeave(uint256 circle, uint256 person) external {
         _importer();
         if (!isCircleMember[circle][person]) revert NotInCircle();
@@ -175,7 +325,11 @@ contract Circles is IHistory {
     function proposeAgreement(uint256 circle, bytes32 agreement) external {
         uint256 me = _inCircle(circle);
         if (agreement == 0) revert EmptyAgreement();
-        if (_polls[circle][pollCount[circle]].agreement != 0) revert PollAlreadyOpen();
+        uint256 open = pollCount[circle];
+        if (_polls[circle][open].agreement != 0) {
+            if (block.timestamp < _polls[circle][open].closesAt) revert PollAlreadyOpen();
+            _closePoll(circle, open);
+        }
         uint256 n = _openPoll(circle, agreement);
         _vote(circle, n, me, true);
     }
@@ -184,8 +338,18 @@ contract Circles is IHistory {
     function vote(uint256 circle, bool yes) external {
         uint256 me = _inCircle(circle);
         uint256 n = pollCount[circle];
-        if (_polls[circle][n].agreement == 0) revert NoPoll();
+        if (_polls[circle][n].agreement == 0 || block.timestamp >= _polls[circle][n].closesAt) revert NoPoll();
         _vote(circle, n, me, yes);
+    }
+
+    /// @notice After 14 days anyone can close the agreement poll. Only the votes cast count: it passes
+    ///         with two thirds of them. People who didn't vote don't block anything.
+    function closePoll(uint256 circle) external {
+        uint256 n = pollCount[circle];
+        Poll storage p = _polls[circle][n];
+        if (p.agreement == 0) revert NoPoll();
+        if (block.timestamp < p.closesAt) revert PollStillOpen();
+        _closePoll(circle, n);
     }
 
     // ---------------------------------------------------------------- views
@@ -209,7 +373,26 @@ contract Circles is IHistory {
         return _polls[circle][n].agreement != 0 && _voter[circle][n][person] == NOT_VOTED;
     }
 
-    /// @notice People who were ever in the same circle share history (used for recovery).
+    /// @notice How many yeses a newcomer needs right now, under the circle's joining rule.
+    function approvalsNeeded(uint256 circle) public view returns (uint32) {
+        uint32 n = _circles[circle].memberCount;
+        uint8 rule = joinRule[circle];
+        if (rule == JOIN_EVERYONE) return n;
+        if (rule == JOIN_TWO_THIRDS) return (n * 2 + 2) / 3;
+        return 1;
+    }
+
+    /// @notice Whether a person is a guest of a circle right now.
+    function isGuest(uint256 circle, uint256 person) external view returns (bool) {
+        return block.timestamp < guestUntil[circle][person];
+    }
+
+    /// @notice The open removal poll, if any (person is zero when none is open).
+    function openRemoval(uint256 circle) external view returns (Removal memory) {
+        return _removals[circle][removalCount[circle]];
+    }
+
+    /// @notice People who were ever in the same circle share history.
     function hasHistory(uint256 a, uint256 b) external view returns (bool) {
         return _shared[a][b];
     }
@@ -259,6 +442,7 @@ contract Circles is IHistory {
         }
         _polls[circle][n].agreement = agreement;
         _polls[circle][n].voters = uint32(people.length);
+        _polls[circle][n].closesAt = uint64(block.timestamp) + POLL_DURATION;
         emit PollOpened(circle, n, agreement, uint32(people.length));
     }
 
@@ -305,6 +489,97 @@ contract Circles is IHistory {
             emit PollTied(circle, n);
             if (_circles[circle].memberCount > 0) _openPoll(circle, agreement);
         }
+    }
+
+    /// @dev The deadline passed: only the votes cast count, and two thirds of them pass it.
+    function _closePoll(uint256 circle, uint256 n) private {
+        Poll storage p = _polls[circle][n];
+        bytes32 agreement = p.agreement;
+        p.agreement = 0;
+        uint256 cast = uint256(p.yes) + p.no;
+        if (cast > 0 && uint256(p.yes) * 3 >= cast * 2) {
+            _circles[circle].agreement = agreement;
+            emit AgreementChanged(circle, agreement);
+        } else {
+            emit PollRejected(circle, n);
+        }
+    }
+
+    function _approveInvite(uint256 circle, uint256 person, uint256 me) private {
+        uint256 round = _inviteRound[circle][person];
+        if (_approvedInvite[circle][person][round][me]) revert AlreadyVoted();
+        _approvedInvite[circle][person][round][me] = true;
+        inviteApprovals[circle][person] += 1;
+        emit InviteApproved(circle, person, me, inviteApprovals[circle][person]);
+    }
+
+    function _voteRemoval(uint256 circle, uint256 n, uint256 me, bool remove) private {
+        uint8 status = _removalVoter[circle][n][me];
+        if (status == NOT_A_VOTER) revert NotAVoter();
+        if (status != NOT_VOTED) revert AlreadyVoted();
+        Removal storage r = _removals[circle][n];
+        if (remove) {
+            r.yes += 1;
+            _removalVoter[circle][n][me] = VOTED_YES;
+        } else {
+            r.no += 1;
+            _removalVoter[circle][n][me] = VOTED_NO;
+        }
+        emit RemovalVoted(circle, n, me, remove);
+        if (uint256(r.yes) * 3 >= uint256(r.voters) * 2) _finishRemoval(circle, n, true);
+        else if (uint256(r.no) * 3 > r.voters) _finishRemoval(circle, n, false);
+    }
+
+    function _closeRemoval(uint256 circle, uint256 n) private {
+        Removal storage r = _removals[circle][n];
+        uint256 cast = uint256(r.yes) + r.no;
+        _finishRemoval(circle, n, cast > 0 && uint256(r.yes) * 3 >= cast * 2);
+    }
+
+    function _finishRemoval(uint256 circle, uint256 n, bool remove) private {
+        uint256 person = _removals[circle][n].person;
+        _removals[circle][n].person = 0;
+        if (remove && isCircleMember[circle][person]) {
+            _remove(circle, person);
+            emit Removed(circle, person, n);
+            _leftAgreementPoll(circle, person);
+        } else {
+            emit RemovalRejected(circle, n);
+        }
+    }
+
+    /// @dev Someone left (or was removed) while an agreement poll is open: their seat goes to the
+    ///      winning side once everyone else has voted.
+    function _leftAgreementPoll(uint256 circle, uint256 me) private {
+        uint256 n = pollCount[circle];
+        Poll storage p = _polls[circle][n];
+        uint8 status = _voter[circle][n][me];
+        if (p.agreement != 0 && status != NOT_A_VOTER) {
+            if (status == VOTED_YES) p.yes -= 1;
+            else if (status == VOTED_NO) p.no -= 1;
+            p.departed += 1;
+            _voter[circle][n][me] = NOT_A_VOTER;
+            _settle(circle, n);
+        }
+    }
+
+    /// @dev Someone left (or was removed) while a removal poll is open: their vote no longer counts,
+    ///      and if they were the person concerned, the poll ends.
+    function _leftRemovalPoll(uint256 circle, uint256 me) private {
+        uint256 n = removalCount[circle];
+        Removal storage r = _removals[circle][n];
+        if (r.person == 0) return;
+        if (r.person == me) {
+            r.person = 0;
+            emit RemovalRejected(circle, n);
+            return;
+        }
+        uint8 status = _removalVoter[circle][n][me];
+        if (status == NOT_A_VOTER) return;
+        if (status == VOTED_YES) r.yes -= 1;
+        else if (status == VOTED_NO) r.no -= 1;
+        r.voters -= 1;
+        _removalVoter[circle][n][me] = NOT_A_VOTER;
     }
 
     function _member() private view returns (uint256 me) {

@@ -236,7 +236,9 @@ contract ContributionLog {
     {
         Batch storage b = _batches[batch];
         if (b.root == 0 || !MerkleProof.verifyCalldata(proof, b.root, leaf(entry))) return Status.Unknown;
-        if (!circles.wasMember(entry.circle, entry.helper) || !circles.wasMember(entry.circle, entry.helped)) {
+        // The helper can be a guest from outside the circle (a stand-in); the person helped is a member.
+        bool helperIn = circles.wasMember(entry.circle, entry.helper) || circles.wasGuest(entry.circle, entry.helper);
+        if (!helperIn || !circles.wasMember(entry.circle, entry.helped)) {
             return Status.NotInCircle;
         }
         if (!_asked(b, entry, request)) return Status.NoRequest;

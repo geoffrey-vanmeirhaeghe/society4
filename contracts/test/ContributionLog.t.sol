@@ -122,6 +122,19 @@ contract ContributionLogTest is Test {
         );
     }
 
+    function test_aGuestStandInCanHelp() public {
+        // Erin isn't in the circle, but the circle adds her as a guest to stand in for Bob.
+        vm.prank(bob);
+        circles.addGuest(CIRCLE, e, uint64(block.timestamp + 7 days));
+        entries[3] = ContributionLog.Entry(CIRCLE, e, d, ROTATION, keccak256("fri 14-18"));
+        leaves[3] = clog.leaf(entries[3]);
+        uint256 batch = _anchor();
+        vm.warp(block.timestamp + 30 days);
+        assertEq(
+            uint8(clog.status(batch, entries[3], _proof(3), _req(entries[3]))), uint8(ContributionLog.Status.Confirmed)
+        );
+    }
+
     // ------------------------------------------------------------ requests
 
     function test_helpNobodyAskedForNeverCounts() public {

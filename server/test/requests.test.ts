@@ -19,9 +19,11 @@ const CIRCLE = "7";
 // Finn has logged in but isn't a member yet.
 const ids: Record<string, bigint> = { ann: 1n, bert: 2n, cas: 3n, dirk: 4n, eva: 5n };
 const circle7 = ["ann", "bert", "cas", "dirk"];
+const guests = new Set<bigint>(); // people standing in as guests of circle 7
 const directory: Directory = {
   personOf: async (login) => ids[login],
   members: async (circle) => (circle === 7n ? circle7.map((l) => ({ personId: ids[l], loginId: l })) : []),
+  isGuest: async (circle, person) => circle === 7n && guests.has(person),
 };
 
 async function setup() {
@@ -84,6 +86,19 @@ describe("asking", () => {
     expect(await notes(db, "bert", "request.new")).toBe(2);
     expect(await notes(db, "ann", "request.new")).toBe(0);
     expect(await notes(db, "eva", "request.new")).toBe(0);
+  });
+
+  it("a guest standing in can see requests and help, but not ask", async () => {
+    const { as } = await setup();
+    const id = (await as("ann")("POST", "/requests", { circle: CIRCLE, details: { what: "Wednesday pickup" } })).json().id;
+    guests.add(ids.eva);
+    try {
+      expect((await as("eva")("GET", `/requests?circle=${CIRCLE}`)).statusCode).toBe(200);
+      expect((await as("eva")("POST", "/requests", { circle: CIRCLE, details: { what: "x" } })).statusCode).toBe(403);
+      expect((await as("eva")("POST", `/requests/${id}/offer`)).statusCode).toBeLessThan(300);
+    } finally {
+      guests.delete(ids.eva);
+    }
   });
 
   it("needs a login", async () => {
