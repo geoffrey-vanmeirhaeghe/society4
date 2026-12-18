@@ -269,21 +269,72 @@ contract ContributionLogTest is Test {
         clog.object(batch, entries[2], _proof(2), keccak256("r3"));
     }
 
-    function test_appTeamSetsTheThreshold() public {
-        vm.prank(alice);
+    function test_appTeamSetsTheThresholdWithinTheRange() public {
+        vm.startPrank(alice);
+        vm.expectRevert(ContributionLog.BadThreshold.selector);
+        clog.updateApp(app, server, 1000);
+        vm.expectRevert(ContributionLog.BadThreshold.selector);
         clog.updateApp(app, server, 1);
+        clog.updateApp(app, server, 2);
+        vm.stopPrank();
         uint256 batch = _anchor();
 
-        vm.expectEmit(true, true, true, true);
-        emit ContributionLog.ConversationNeeded(app, CIRCLE, b, 1);
         vm.prank(carol);
         clog.object(batch, entries[0], _proof(0), keccak256("r1"));
+        vm.expectEmit(true, true, true, true);
+        emit ContributionLog.ConversationNeeded(app, CIRCLE, b, 2);
+        vm.prank(carol);
+        clog.object(batch, entries[1], _proof(1), keccak256("r2"));
+        assertEq(clog.objectionsMade(app, CIRCLE, c), 2);
+    }
+
+    function test_conversationOutcomeEndsTheHold() public {
+        uint256 batch = _anchor();
+        vm.prank(carol);
+        clog.object(batch, entries[0], _proof(0), keccak256("not 4 hours"));
+        vm.prank(carol);
+        clog.object(batch, entries[1], _proof(1), keccak256("wasn't there"));
+
+        vm.prank(bob);
+        vm.expectRevert(ContributionLog.NotAppServer.selector);
+        clog.settleObjection(batch, entries[0], _proof(0), keccak256("outcome"), true);
+
+        vm.startPrank(server);
+        clog.settleObjection(batch, entries[0], _proof(0), keccak256("talked: it was 4 hours"), true);
+        clog.settleObjection(batch, entries[1], _proof(1), keccak256("talked: Bob wasn't there"), false);
+        vm.stopPrank();
+        vm.warp(block.timestamp + 7 days);
+        assertEq(
+            uint8(clog.status(batch, entries[0], _proof(0), _req(entries[0]))), uint8(ContributionLog.Status.Confirmed)
+        );
+        assertEq(
+            uint8(clog.status(batch, entries[1], _proof(1), _req(entries[1]))), uint8(ContributionLog.Status.Rejected)
+        );
+        assertEq(clog.objectionCount(app, CIRCLE, b), 2); // the pattern stays visible
+    }
+
+    function test_helpingYourselfNeverCounts() public {
+        // Carol asked; a dishonest app logs Carol helping Carol.
+        entries[3] = ContributionLog.Entry(CIRCLE, c, c, ROTATION, keccak256("sat 14-18"));
+        leaves[3] = clog.leaf(entries[3]);
+        uint256 batch = _anchor();
+        vm.warp(block.timestamp + 30 days);
+        assertEq(
+            uint8(clog.status(batch, entries[3], _proof(3), _req(entries[3]))), uint8(ContributionLog.Status.SelfHelp)
+        );
+    }
+
+    function test_sameHelpLoggedTwiceCountsOnce() public view {
+        // Two entries for the same helper, person and request differ only in details.
+        assertTrue(clog.leaf(entries[0]) != clog.leaf(entries[1]));
+        assertEq(clog.countKey(entries[0]), clog.countKey(entries[1]));
+        assertTrue(clog.countKey(entries[0]) != clog.countKey(entries[2]));
     }
 
     function test_onlyAppOwnerChangesSettings() public {
         vm.prank(bob);
         vm.expectRevert(ContributionLog.NotAppOwner.selector);
-        clog.updateApp(app, bob, 1);
+        clog.updateApp(app, bob, 3);
     }
 
     function test_withdrawnObjectionConfirms() public {
