@@ -11,7 +11,7 @@ Phase 1 is kept lean on purpose (decided 18 Dec 2026, see [issue #72](https://gi
 - **Person:** anyone can join. Each person gets a hidden wallet on Gnosis Chain (no seed phrases). Lost your passkey? You get back in by email. Identity plugins (Belgian eID first) check who someone is later.
 - **App teams:** anyone can register an app; the core team reviews new apps afterwards and can pause one. Each team hosts its own app server, installed with one command.
 - **Circles:** made in apps. A circle is a list of members plus an agreement. A member can have a stand-in, who can be a guest from outside the circle.
-- **Contributions:** apps send contribution objects: the circle, who asked, who helped and the split. Each app decides how help is confirmed.
+- **Contributions:** apps send contribution objects: the circle, who asked, who helped and the split. Each app decides how help is confirmed. Ready-made help patterns (rotation, one-to-one, one-to-many, many-to-one, offer and claim) are templates apps can use.
 - **Data:** personal data stays in an encrypted database off-chain. Only fingerprints go on-chain.
 
 The code still follows the earlier, fuller design until the phase 1 issues are built.
