@@ -1,5 +1,7 @@
 # Moving to the real network
 
+> **Being simplified.** On 18 Dec 2026 the phase 1 backbone was simplified ([#72](https://github.com/geoffrey-vanmeirhaeghe/society4/issues/72)): no vouching, email recovery, circles as member lists plus an agreement, contribution objects without objections, open app registration, and instant admin actions. This page still describes the code as it is today, which will change as those issues are built.
+
 Chiado is only for testing. Before any real use, the backbone moves to Gnosis (issue #13). Chiado can also be reset, which needs the same steps.
 
 ## What moves

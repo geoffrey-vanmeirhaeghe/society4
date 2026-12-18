@@ -6,10 +6,15 @@ There is no token and no currency. The backbone keeps a confirmed record of who 
 
 ## Stage 1: what is being built
 
-- **Person:** a self-sovereign identity on Gnosis Chain, with a hidden wallet (no seed phrases). You join when two members vouch for you. If you lose your key, 4 of your 4-5 guardians can give you a new one.
-- **App teams:** each team hosts its own app server, installed with one command.
-- **Circles:** a circle agreement, invites, and a contribution log confirmed by the people who were helped. Silence counts as yes after 7 days.
-- **Data:** personal data stays in an encrypted database off-chain. Only hashes and confirmations go on-chain.
+Phase 1 is kept lean on purpose (decided 18 Dec 2026, see [issue #72](https://github.com/geoffrey-vanmeirhaeghe/society4/issues/72)). The backbone keeps track of people, circles and contributions. How people decide or check things (voting, objections, confirming help) is up to each app for now; some of it may come back into the backbone later ([#73](https://github.com/geoffrey-vanmeirhaeghe/society4/issues/73)).
+
+- **Person:** anyone can join. Each person gets a hidden wallet on Gnosis Chain (no seed phrases). Lost your passkey? You get back in by email. Identity plugins (Belgian eID first) check who someone is later.
+- **App teams:** anyone can register an app; the core team reviews new apps afterwards and can pause one. Each team hosts its own app server, installed with one command.
+- **Circles:** made in apps. A circle is a list of members plus an agreement. A member can have a stand-in, who can be a guest from outside the circle.
+- **Contributions:** apps send contribution objects: the circle, who asked, who helped and the split. Each app decides how help is confirmed. Ready-made help patterns (rotation, one-to-one, one-to-many, many-to-one, offer and claim) are templates apps can use.
+- **Data:** personal data stays in an encrypted database off-chain. Only fingerprints go on-chain.
+
+The code still follows the earlier, fuller design until the phase 1 issues are built.
 
 ## Layout
 
