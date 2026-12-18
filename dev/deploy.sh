@@ -11,6 +11,21 @@ SERVER_KEY=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
 SERVER=$(cast wallet address --private-key $SERVER_KEY)
 
 git config --global --add safe.directory '*' 2>/dev/null || true
+
+# Compile first. The first time, forge downloads the Solidity compiler; on a shaky
+# connection that download can break off, so try a few times. The compiler is kept
+# in a Docker volume, so later starts need no download.
+tries=0
+until forge build; do
+  tries=$((tries + 1))
+  if [ $tries -ge 5 ]; then
+    echo "Could not compile the contracts (the compiler download kept failing). Check your internet connection and run dev/start.sh again." >&2
+    exit 1
+  fi
+  echo "Compile failed, trying again in $((tries * 5)) seconds ($tries/5)..." >&2
+  sleep $((tries * 5))
+done
+
 REQUEST_SERVER=$SERVER forge script script/Deploy.s.sol --rpc-url $RPC --broadcast --private-key $ADMIN_KEY \
   | tee /tmp/deploy.log | grep -E "S4_|Error" || true
 grep -q "S4_IDENTITY=" /tmp/deploy.log || { cat /tmp/deploy.log; exit 1; }
