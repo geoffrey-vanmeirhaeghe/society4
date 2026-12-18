@@ -5,8 +5,22 @@
 set -eu
 cd "$(dirname "$0")"
 
+# The contracts need their libraries (git submodules). Fetch them if missing or outdated.
+if command -v git >/dev/null 2>&1 && [ -d ../.git ]; then
+  git -C .. submodule update --init --recursive
+fi
+if [ ! -f ../contracts/lib/forge-std/src/Script.sol ] || [ ! -d ../contracts/lib/openzeppelin-contracts/contracts ]; then
+  echo "The contract libraries are missing. Run: git submodule update --init --recursive" >&2
+  exit 1
+fi
+
 echo "1/3 Starting the local chain, the login and the backbone (Docker)..."
-docker compose up -d --build --wait chain login backbone
+if ! docker compose up -d --build --wait chain login backbone; then
+  echo "" >&2
+  echo "Something did not start. Logs of the contract deploy step:" >&2
+  docker compose logs --no-log-prefix deploy >&2 || true
+  exit 1
+fi
 
 echo "2/3 Preparing the example web app..."
 cd ../templates/web

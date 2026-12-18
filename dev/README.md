@@ -15,8 +15,9 @@ Start Docker Desktop.
 ```sh
 git clone https://github.com/geoffrey-vanmeirhaeghe/society4.git
 cd society4
-git submodule update --init --recursive
 ```
+
+`dev/start.sh` fetches the contract libraries (git submodules) itself.
 
 ## Every time
 
