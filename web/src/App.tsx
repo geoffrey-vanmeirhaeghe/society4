@@ -17,7 +17,8 @@ export function App() {
 
   switch (screen) {
     case "welcome":
-      return <Welcome onStart={() => go("vouches")} />;
+      // Anyone can join (open door, 21 Dec 2026). The vouches screen stays for apps that choose vouching.
+      return <Welcome onStart={() => go("home")} />;
     case "vouches":
       return <Vouches onDone={() => go("home")} />;
     case "home":

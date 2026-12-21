@@ -137,6 +137,36 @@
           "userSetupAllowed": false
         }
       ]
+    },
+    {
+      "alias": "society4 reset",
+      "description": "Lost your passkey: a link by email, then a new passkey on this device. The backbone recovers the account onto it after 14 days; the old phone can stop it.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "reset-credentials-choose-user",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "reset-credential-email",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "society4-reset-passkey",
+          "requirement": "REQUIRED",
+          "priority": 30,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        }
+      ]
     }
   ],
   "requiredActions": [
@@ -203,5 +233,6 @@
       "priority": 70,
       "config": {}
     }
-  ]
+  ],
+  "resetCredentialsFlow": "society4 reset"
 }

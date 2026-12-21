@@ -38,6 +38,10 @@ The quick stand-in login in `packages/dev-login` still works for app work that d
 | Apply all of the above, again and again | `apply.mjs` |
 | Signed messages to the backbone | `extension/` |
 
+### Lost your passkey? (email recovery)
+
+With `SOCIETY4_SMTP_URL` (e.g. `smtps://user:pass@smtp.example.eu:465`) and `SOCIETY4_MAIL_FROM` set when the configuration is applied, the login page shows "Passkey kwijt?". The person gets a link by email (flow `society4 reset`), then makes a new passkey on the device they're using (the extension's `society4-reset-passkey` step). The backbone then moves their Society4 account to it after 14 days, and their old phone can stop that (see `server/README.md`, the open door). Without a mail server the link isn't shown.
+
 ### Messages to the backbone
 
 Set `SOCIETY4_EVENTS_URL` and `SOCIETY4_EVENTS_SECRET` (32+ characters) for the login container.

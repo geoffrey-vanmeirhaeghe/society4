@@ -11,6 +11,7 @@ import { buildRequestBatch } from "./request-batches.js";
 import { autoConfirmDue, generateRotations } from "./requests.js";
 import { fromPool, migrate } from "./db.js";
 import { createPendingWallets, keycloakAdmin } from "./login-events.js";
+import { chainDoor, openDoorRound } from "./open-door.js";
 import { checkSubscribers, deliverDue, signer } from "./events.js";
 import { readFileSync } from "node:fs";
 import { sendDue } from "./notifications.js";
@@ -59,12 +60,20 @@ async function main() {
         clientSecret: env.S4_LOGIN_CLIENT_SECRET ?? "",
       })
     : undefined;
+  const door = chain?.config.identity ? chainDoor(chain) : undefined;
   let walletsRunning = false;
   const makeWallets = async () => {
     if (!chain || walletsRunning) return;
     walletsRunning = true;
     try {
       await createPendingWallets(db, chain, loginAdmin, { warn: (m: string) => app.log.warn(m) } as never);
+      // The open door: admit everyone with a wallet, and handle email recoveries (open-door.ts).
+      if (door) {
+        const r = await openDoorRound(db, door, { warn: (m: string) => app.log.warn(m) });
+        if (r.admitted || r.approved || r.completed) app.log.info(r, "open door");
+      }
+    } catch (err) {
+      app.log.error(err, "wallets or the open door failed; will retry");
     } finally {
       walletsRunning = false;
     }

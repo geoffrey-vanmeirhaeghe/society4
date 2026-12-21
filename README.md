@@ -6,7 +6,7 @@ There is no token and no currency. The backbone keeps a confirmed record of who 
 
 ## Stage 1: what is being built
 
-- **Person:** a self-sovereign identity on Gnosis Chain, with a hidden wallet (no seed phrases). You join when two members vouch for you. If you lose your key, 4 of your 4-5 guardians can give you a new one.
+- **Person:** a self-sovereign identity on Gnosis Chain, with a hidden wallet (no seed phrases). Anyone can join: you're a member as soon as you sign up. Lost your passkey? A link by email lets you make a new one, and your account moves to it after 14 days (your old phone can stop it). Vouching, a backup key and recovery approvers you name yourself stay available as options.
 - **App teams:** each team hosts its own app server, installed with one command.
 - **Circles:** a circle agreement, invites, and a contribution log confirmed by the people who were helped. Silence counts as yes after 7 days.
 - **Data:** personal data stays in an encrypted database off-chain. Only hashes and confirmations go on-chain.

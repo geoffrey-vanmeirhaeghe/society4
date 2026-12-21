@@ -85,6 +85,9 @@ services:
       SOCIETY4_LOGIN_ENV: production
       SOCIETY4_PASSKEY_RP_ID: ${DOMAIN:?}
       SOCIETY4_BACKBONE_CLIENT_SECRET: ${S4_LOGIN_CLIENT_SECRET:?}
+      # Email recovery ("lost your passkey?") uses the same mail server as the backbone.
+      SOCIETY4_SMTP_URL: ${S4_SMTP_URL:-}
+      SOCIETY4_MAIL_FROM: ${S4_MAIL_FROM:-}
     volumes:
       - ../login:/login:ro
     depends_on:
