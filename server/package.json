@@ -21,7 +21,7 @@
     "jose": "^6.3.1",
     "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
-    "viem": "^2.58.13",
+    "viem": "^2.58.14",
     "web-push": "^4.0.0"
   },
   "devDependencies": {
