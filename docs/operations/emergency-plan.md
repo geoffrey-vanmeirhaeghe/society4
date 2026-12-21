@@ -1,7 +1,5 @@
 # Emergency plan: the admin keys
 
-> **Being simplified.** On 18 Dec 2026 the phase 1 backbone was simplified ([#72](https://github.com/geoffrey-vanmeirhaeghe/society4/issues/72)): no vouching, email recovery, circles as member lists plus an agreement, contribution objects without objections, open app registration, and instant admin actions. This page still describes the code as it is today, which will change as those issues are built.
-
 One page on who controls the backbone, and what to do when something goes wrong.
 
 ## Who controls what
