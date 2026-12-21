@@ -105,6 +105,49 @@ async function adminToken(base, env) {
   }
 }
 
+/**
+ * The login's email settings, from one SMTP address like the backbone's
+ * (smtps://user:pass@smtp.example.eu:465 or smtp://...:587 for STARTTLS).
+ */
+export function smtpServer(url, from) {
+  const u = new URL(url);
+  if (!["smtp:", "smtps:"].includes(u.protocol)) throw new Error("SOCIETY4_SMTP_URL must start with smtp:// or smtps://");
+  if (!from) throw new Error("SOCIETY4_MAIL_FROM is needed with SOCIETY4_SMTP_URL");
+  const ssl = u.protocol === "smtps:";
+  return {
+    host: u.hostname,
+    port: u.port || (ssl ? "465" : "587"),
+    from,
+    fromDisplayName: "Society4",
+    ssl: String(ssl),
+    starttls: String(!ssl),
+    auth: String(!!u.username),
+    ...(u.username ? { user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) } : {}),
+  };
+}
+
+/**
+ * Creates login flows that an older realm doesn't have yet (Keycloak only takes flows when a realm is
+ * created). Only flows made of plain steps; existing flows are left as they are.
+ */
+async function addMissingFlows(admin, r, flows, log) {
+  const existing = await admin.call("GET", `${r}/authentication/flows`);
+  for (const flow of flows.filter((f) => f.topLevel && !existing.some((e) => e.alias === f.alias))) {
+    if (flow.authenticationExecutions.some((x) => x.authenticatorFlow)) throw new Error(`flow "${flow.alias}" has sub-flows: create it by hand`);
+    const { alias, description, providerId } = flow;
+    await admin.call("POST", `${r}/authentication/flows`, { alias, description, providerId, topLevel: true, builtIn: false });
+    const path = `${r}/authentication/flows/${encodeURIComponent(alias)}/executions`;
+    const steps = [...flow.authenticationExecutions].sort((a, b) => a.priority - b.priority);
+    for (const step of steps) await admin.call("POST", `${path}/execution`, { provider: step.authenticator });
+    const made = await admin.call("GET", path);
+    for (const step of steps) {
+      const execution = made.find((m) => m.providerId === step.authenticator);
+      await admin.call("PUT", path, { ...execution, requirement: step.requirement });
+    }
+    log(`added login flow ${alias}`);
+  }
+}
+
 async function upsertMappers(admin, path, existing, wanted) {
   for (const m of wanted) {
     const found = (existing ?? []).find((e) => e.name === m.name);
@@ -120,6 +163,11 @@ export async function apply(env = process.env, log = console.log) {
   // Passkeys belong to one domain. In production they are made for the parent domain (e.g. society4.be),
   // so every Society4 app on a subdomain can use them. Empty = the login's own host (fine on localhost).
   if (env.SOCIETY4_PASSKEY_RP_ID) realm.webAuthnPolicyPasswordlessRpId = env.SOCIETY4_PASSKEY_RP_ID;
+  // Email recovery ("lost your passkey?") needs a way to send email. Without it, the link isn't shown.
+  if (env.SOCIETY4_SMTP_URL) {
+    realm.smtpServer = smtpServer(env.SOCIETY4_SMTP_URL, env.SOCIETY4_MAIL_FROM);
+    realm.resetPasswordAllowed = true;
+  }
   const r = `/${realm.realm}`;
 
   const clients = loadClients({ production });
@@ -134,6 +182,7 @@ export async function apply(env = process.env, log = console.log) {
     log(`created realm ${realm.realm}`);
   } else {
     const { authenticationFlows, requiredActions, ...settings } = realm;
+    await addMissingFlows(admin, r, authenticationFlows, log);
     await admin.call("PUT", r, settings);
     for (const a of requiredActions ?? []) {
       const found = await admin.call("GET", `${r}/authentication/required-actions/${a.alias}`, undefined, { ok404: true });

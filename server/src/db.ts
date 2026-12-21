@@ -214,6 +214,21 @@ CREATE TABLE IF NOT EXISTS chain_cursors (
   block         NUMERIC(78) NOT NULL
 );
 
+-- The open door (21 Dec 2026): the backbone is an identity plugin. Everyone who signs up is admitted
+-- as a member once their wallet exists, and a recovery onto a passkey of the same login account
+-- (made after the login's email link) is approved by the backbone: it then waits 14 days, alerts the
+-- owner, and their old key can cancel it.
+ALTER TABLE people ADD COLUMN IF NOT EXISTS admitted BOOLEAN NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS email_recoveries (
+  person        NUMERIC(78) NOT NULL,   -- the on-chain person id
+  new_key       TEXT NOT NULL,          -- the wallet of the new passkey
+  login_id      TEXT NOT NULL,
+  ready_at      TIMESTAMPTZ NOT NULL,
+  state         TEXT NOT NULL DEFAULT 'waiting', -- waiting, done, cancelled
+  PRIMARY KEY (person, new_key)
+);
+
 CREATE TABLE IF NOT EXISTS login_events (
   id            TEXT PRIMARY KEY,
   received_at   TIMESTAMPTZ NOT NULL DEFAULT now()

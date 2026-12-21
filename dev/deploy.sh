@@ -46,6 +46,14 @@ fi
 if [ "$(cast call $S4_CONTRIBUTION_LOG 'appStatus(uint256)(uint8)' 1 --rpc-url $RPC)" = "0" ]; then
   cast send $S4_CONTRIBUTION_LOG 'setAppStatus(uint256,uint8)' 1 1 --private-key $ADMIN_KEY --rpc-url $RPC >/dev/null
 fi
+# The open door: the backbone is an identity plugin, so everyone who signs up becomes a member and
+# can recover by email. Switching a plugin on waits 7 days in public; on this local chain we skip ahead.
+if [ "$(cast call $S4_IDENTITY 'isPlugin(address)(bool)' $SERVER --rpc-url $RPC)" = "false" ] && \
+   [ "$(cast call $S4_IDENTITY 'pluginReadyAt(address)(uint64)' $SERVER --rpc-url $RPC)" = "0" ]; then
+  cast send $S4_IDENTITY 'setPlugin(address,bool)' $SERVER true --private-key $ADMIN_KEY --rpc-url $RPC >/dev/null
+  cast rpc evm_increaseTime 604800 --rpc-url $RPC >/dev/null
+  cast rpc evm_mine --rpc-url $RPC >/dev/null
+fi
 echo "S4_APP_ID=1" >> /tmp/s4-chain.env
 cp /tmp/s4-chain.env $OUT/chain.env
 echo "Contracts ready:"; cat $OUT/chain.env

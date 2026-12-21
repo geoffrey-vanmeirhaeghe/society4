@@ -2,7 +2,7 @@
 // The backbone rules for apps at the login, checked before anything is sent to Keycloak.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkClient, clientRepresentation, loadClients } from "../apply.mjs";
+import { checkClient, clientRepresentation, loadClients, smtpServer } from "../apply.mjs";
 
 const good = {
   clientId: "daycare",
@@ -49,4 +49,22 @@ test("every app file in clients/ follows the rules", () => {
   for (const { file, client } of loadClients({ production: false })) {
     assert.deepEqual(checkClient(client, { production: file.startsWith("clients/") && !file.startsWith("clients/dev/") }), [], file);
   }
+});
+
+test("email recovery uses the backbone's mail server address", () => {
+  assert.deepEqual(smtpServer("smtps://ann%40x.eu:p%40ss@smtp.example.eu:465", "login@society4.be"), {
+    host: "smtp.example.eu", port: "465", from: "login@society4.be", fromDisplayName: "Society4",
+    ssl: "true", starttls: "false", auth: "true", user: "ann@x.eu", password: "p@ss",
+  });
+  assert.equal(smtpServer("smtp://smtp.example.eu", "a@b.be").port, "587");
+  assert.throws(() => smtpServer("https://x", "a@b.be"));
+  assert.throws(() => smtpServer("smtp://x"));
+});
+
+test("the realm has the email recovery flow, ending in a new passkey", async () => {
+  const { readFileSync } = await import("node:fs");
+  const realm = JSON.parse(readFileSync(new URL("../realm/realm.json", import.meta.url), "utf8"));
+  const flow = realm.authenticationFlows.find((f) => f.alias === realm.resetCredentialsFlow);
+  assert.deepEqual(flow.authenticationExecutions.map((x) => x.authenticator), ["reset-credentials-choose-user", "reset-credential-email", "society4-reset-passkey"]);
+  assert.equal(realm.resetPasswordAllowed, false, "only switched on when the login can send email");
 });

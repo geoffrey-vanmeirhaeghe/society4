@@ -13,6 +13,14 @@ Each app team runs its own server. It keeps personal data in an encrypted databa
   - `POST /actions {..., auth}` submits the signed action.
   - The server only pays for calls to the Society4 contracts it is configured with, or to the person's own wallet.
 
+## The open door (backbone only)
+
+Anyone can join, and a lost passkey is recovered by email (decided 21 Dec 2026). The backbone's own key (`S4_SERVER_KEY`) is an identity plugin in the Identity contract:
+
+- **Joining:** as soon as a person's hidden wallet exists, the backbone admits them (`admitByPlugin`).
+- **Email recovery:** the login's "lost your passkey?" link lets the person make a new passkey. The app makes its wallet (`POST /wallets`) and has the new passkey sign `requestRecovery(id)` (`POST /actions`). When that wallet belongs to a passkey of the same login account, the backbone approves (`approveRecoveryByPlugin`). The contract waits 14 days, the owner is alerted by push and email, and their old phone can cancel. After the wait, the backbone completes it and the person's account moves to the new wallet.
+- **Switching it on:** the admin proposes the backbone's key once (`Identity.setPlugin(<backbone address>, true)`). After the 7-day public wait, the backbone switches itself on. Until then, nobody is admitted and nothing is approved. The local dev stack does this for you.
+
 ## The shared request service (backbone only)
 
 Every contribution starts from a request. The backbone runs one request service that all apps use, with the person's login token:

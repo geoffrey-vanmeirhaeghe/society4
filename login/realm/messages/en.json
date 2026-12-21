@@ -4,5 +4,7 @@
   "s4.contactPreference.email": "Email",
   "s4.contactPreference.push": "Notification on your phone",
   "s4.identity": "Society4 identity",
-  "s4.identity.invalid": "This is not a valid Gnosis address."
+  "s4.identity.invalid": "This is not a valid Gnosis address.",
+  "doForgotPassword": "Lost your passkey?",
+  "passwordResetSubject": "Back into your Society4 account"
 }

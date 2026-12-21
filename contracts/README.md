@@ -1,7 +1,5 @@
 # Contracts
 
-> **Being simplified.** On 18 Dec 2026 the phase 1 backbone was simplified ([#72](https://github.com/geoffrey-vanmeirhaeghe/society4/issues/72)): no vouching, email recovery, circles as member lists plus an agreement, contribution objects without objections, open app registration, and instant admin actions. This page still describes the code as it is today, which will change as those issues are built.
-
 ## Identity (`src/Identity.sol`)
 
 One record per person, with a stable id, so a lost key never means a lost history. No personal data on-chain, only ids, keys and timestamps.
@@ -9,6 +7,7 @@ One record per person, with a stable id, so a lost key never means a lost histor
 **Joining**
 - The core team adds the first members directly, then closes founding for good.
 - After that, two members vouch for you, or an approved identity plugin (e.g. eID) admits you.
+- **The open door (21 Dec 2026):** the backbone server is an identity plugin that admits everyone who signs up, so in practice anyone can join. Vouching stays available for apps that want it. The same plugin handles **email recovery**: it approves a recovery onto a new passkey of the same login account (made after the login's email link), with the usual 14-day wait, alert and cancel. See `server/src/open-door.ts`. No contract changes were needed.
 
 **Getting back in after losing your key**, in order of preference:
 1. **Your own backup:** a backup key (printed recovery card or second device). 48-hour wait.
