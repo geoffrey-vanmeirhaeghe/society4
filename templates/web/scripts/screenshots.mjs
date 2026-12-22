@@ -14,7 +14,9 @@ const env = {
 };
 const procs = [
   spawn("node", ["../../packages/dev-login/server.js"], { env: { ...env, PORT: "4200", DEV_LOGIN_ISSUER: env.SOCIETY4_ISSUER }, stdio: "ignore" }),
-  spawn("npx", ["next", "start", "-p", "3200"], { env, stdio: "ignore" }),
+  // Started directly, not through npx: stopping npx leaves the server running, and the next run would
+  // then photograph pages from an old build, without their styles.
+  spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", "3200"], { env, stdio: "ignore" }),
 ];
 const stop = () => procs.forEach((p) => p.kill());
 
@@ -43,6 +45,13 @@ try {
   const dark = await browser.newPage({ ...phone, colorScheme: "dark" });
   await dark.goto(`${env.APP_URL}/fr`);
   await dark.screenshot({ path: `${out}/02-public-fr-dark.png` });
+
+  // Never save pages without their styles (an old server still running on this port).
+  const styled = await desktop.evaluate(() => getComputedStyle(document.body).margin === "0px");
+  if (!styled) throw new Error("The page has no styles. Stop the server that is still running on port 3200 and run `npm run build` again.");
+
+  await desktop.goto(`${env.APP_URL}/nl/components`);
+  await desktop.screenshot({ path: `${out}/09-components-nl.png`, fullPage: true });
 
   const page = await browser.newPage(phone);
   await page.goto(`${env.APP_URL}/nl/app`);

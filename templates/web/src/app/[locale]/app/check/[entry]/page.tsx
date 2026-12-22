@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { load } from "../../data";
@@ -16,24 +16,28 @@ export default async function Check({ params }: { params: Promise<{ locale: stri
 
   return (
     <>
-      <Link href={`/${locale}/app`} className="inline-flex min-h-11 items-center gap-1 self-start text-sm font-medium text-primary underline">
-        <ChevronLeft aria-hidden="true" className="size-4" />
-        {t("check.back")}
-      </Link>
-      <h1 className="text-2xl font-bold tracking-tight">{t("check.title")}</h1>
+      <Button asChild variant="link" className="self-start">
+        <Link href={`/${locale}/app`}>
+          <ChevronLeft aria-hidden="true" />
+          {t("check.back")}
+        </Link>
+      </Button>
+      <h1 className="text-2xl font-semibold tracking-tight">{t("check.title")}</h1>
       <Card>
-        <p>
-          <strong>{entry.helper.name}</strong> {t("circle.helped")} <strong>{t("circle.youObject")}</strong>
-        </p>
-        <p className="text-sm text-muted-foreground">
-          {entry.what} · {entry.when} · {t("hours", { count: entry.hours })}
-        </p>
+        <CardContent>
+          <p>
+            <strong>{entry.helper.name}</strong> {t("circle.helped")} <strong>{t("circle.youObject")}</strong>
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {entry.what} · {entry.when} · {t("hours", { count: entry.hours })}
+          </p>
+        </CardContent>
       </Card>
       <form className="flex flex-col gap-4">
-        <Label>
-          {t("check.tell", { name: entry.helper.name })}
-          <Textarea name="reason" rows={4} placeholder={t("check.placeholder")} required />
-        </Label>
+        <div className="grid gap-2">
+          <Label htmlFor="reason">{t("check.tell", { name: entry.helper.name })}</Label>
+          <Textarea id="reason" name="reason" rows={4} placeholder={t("check.placeholder")} required />
+        </div>
         <p className="text-sm text-muted-foreground">{t("check.note")}</p>
         <Button size="lg">{t("check.submit")}</Button>
         <Button asChild variant="link">

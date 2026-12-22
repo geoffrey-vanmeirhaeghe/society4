@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
+    "@rn-primitives/avatar": "^1.5.2",
     "@rn-primitives/slot": "^1.5.2",
     "@rn-primitives/tabs": "^1.5.2",
     "@society4/i18n": "file:../../packages/i18n",

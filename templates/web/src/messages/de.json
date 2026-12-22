@@ -55,5 +55,14 @@
   "status.onhold": "Zurückgestellt",
   "kind.rotation": "Wechseldienst",
   "kind.offer": "Angebot und Zusage",
-  "kind.request": "Anfrage und Auswahl"
+  "kind.request": "Anfrage und Auswahl",
+  "overview.title": "Komponenten",
+  "overview.lead": "Alle Komponenten dieser Vorlage mit ihren Varianten, hell und dunkel.",
+  "overview.light": "Hell",
+  "overview.dark": "Dunkel",
+  "overview.colours": "Farben",
+  "overview.corners": "Ecken",
+  "overview.text": "Text",
+  "overview.disabled": "Deaktiviert",
+  "overview.error": "Gib eine Zahl größer als 0 ein."
 }

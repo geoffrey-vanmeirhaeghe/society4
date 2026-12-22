@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Users, HandHeart, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LOCALES, getT, isLocale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
@@ -30,8 +30,8 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-12 px-5 pb-16 pt-8">
       <section className="flex max-w-2xl flex-col gap-5">
-        <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">{t("landing.title")}</h1>
-        <p className="text-lg text-muted-foreground">{t("landing.lead")}</p>
+        <h1 className="text-4xl font-extrabold tracking-tight text-balance">{t("landing.title")}</h1>
+        <p className="text-xl text-muted-foreground">{t("landing.lead")}</p>
         <div>
           <Button asChild size="lg">
             <Link href={`/${locale}/app`}>{t("landing.cta")}</Link>
@@ -39,16 +39,20 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
         </div>
       </section>
       <section aria-labelledby="how" className="flex flex-col gap-4">
-        <h2 id="how" className="text-2xl font-semibold">
+        <h2 id="how" className="text-2xl font-semibold tracking-tight">
           {t("landing.how")}
         </h2>
         <ol className="grid gap-4 sm:grid-cols-3">
           {steps.map(({ icon: Icon, title, text }) => (
             <li key={title}>
               <Card className="h-full">
-                <Icon aria-hidden="true" className="size-6 text-primary" />
-                <CardTitle>{title}</CardTitle>
-                <CardDescription>{text}</CardDescription>
+                <CardHeader>
+                  <Icon aria-hidden="true" className="size-6" />
+                  <CardTitle>
+                    <h3>{title}</h3>
+                  </CardTitle>
+                  <CardDescription>{text}</CardDescription>
+                </CardHeader>
               </Card>
             </li>
           ))}

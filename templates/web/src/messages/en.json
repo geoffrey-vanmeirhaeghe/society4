@@ -55,5 +55,14 @@
   "status.onhold": "On hold",
   "kind.rotation": "Rotation",
   "kind.offer": "Offer and claim",
-  "kind.request": "Request and choose"
+  "kind.request": "Request and choose",
+  "overview.title": "Components",
+  "overview.lead": "Every component of this template with its variants, in light and dark.",
+  "overview.light": "Light",
+  "overview.dark": "Dark",
+  "overview.colours": "Colours",
+  "overview.corners": "Corners",
+  "overview.text": "Text",
+  "overview.disabled": "Disabled",
+  "overview.error": "Enter a number greater than 0."
 }

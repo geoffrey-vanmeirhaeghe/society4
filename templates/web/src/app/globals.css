@@ -10,8 +10,11 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
-  /* Visible focus for keyboard users everywhere (WCAG 2.4.7, 2.4.11). */
-  :focus-visible {
-    @apply outline-2 outline-offset-2 outline-ring;
-  }
+}
+
+/* Visible focus for keyboard users everywhere (WCAG 1.4.11, 2.4.7). shadcn's own soft ring is half
+   see-through and too faint for that on its own, so this adds a solid line. Kept outside the layers
+   so it wins from the components' outline-none. */
+:focus-visible:not(main) {
+  outline: 2px solid var(--ring);
 }

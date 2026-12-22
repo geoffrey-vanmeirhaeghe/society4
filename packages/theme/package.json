@@ -1,6 +1,6 @@
 {
   "name": "@society4/theme",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Society4 design tokens: one Tailwind theme for web and native",
   "license": "EUPL-1.2",
   "type": "module",

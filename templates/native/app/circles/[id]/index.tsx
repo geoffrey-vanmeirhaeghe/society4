@@ -5,11 +5,11 @@ import { View } from "react-native";
 import { BackLink } from "@/components/back-link";
 import { Screen } from "@/components/screen";
 import { StatusBadge } from "@/components/status-badge";
-import { Avatar } from "@/components/ui/avatar";
+import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Heading, Muted, Text } from "@/components/ui/text";
+import { Text } from "@/components/ui/text";
 import { useI18n } from "@/lib/i18n";
 import { useData } from "@/lib/use-data";
 
@@ -26,10 +26,10 @@ export default function CircleScreen() {
     <Screen>
       <BackLink label={t("circle.back")} href="/" />
       <View>
-        <Heading>{circle.name}</Heading>
-        <Muted>
+        <Text variant="h3">{circle.name}</Text>
+        <Text variant="muted">
           {t(`kind.${circle.kind}`)} · {t("circle.families", { count: circle.members.length })}
-        </Muted>
+        </Text>
       </View>
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -39,17 +39,17 @@ export default function CircleScreen() {
           <TabsTrigger value="people"><Text>{t("circle.tab.people")}</Text></TabsTrigger>
         </TabsList>
 
-        <TabsContent value="help">
-          <Card className="gap-0 p-0">
+        <TabsContent value="help" className="gap-4">
+          <Card className="gap-0 py-0">
             {circle.entries.map((e, i) => (
-              <View key={e.id} accessible className={`flex-row items-center justify-between gap-3 p-4 ${i ? "border-t border-border" : ""}`}>
+              <View key={e.id} accessible className={`flex-row items-center justify-between gap-3 px-6 py-4 ${i ? "border-t border-border" : ""}`}>
                 <View className="flex-1">
                   <Text>
                     <Text className="font-bold">{name(e.helper)}</Text> {t("circle.helped")} <Text className="font-bold">{name(e.helped, true)}</Text>
                   </Text>
-                  <Muted>
+                  <CardDescription>
                     {e.what} · {e.when} · {t("hours", { count: e.hours })}
-                  </Muted>
+                  </CardDescription>
                 </View>
                 <StatusBadge status={e.status} t={t} />
               </View>
@@ -62,29 +62,37 @@ export default function CircleScreen() {
 
         <TabsContent value="agreement">
           <Card>
-            {circle.agreement.map((a, i) => (
-              <Text key={a}>
-                {i + 1}. {a}
-              </Text>
-            ))}
-            <Button variant="outline">
-              <Text>{t("circle.proposeChange")}</Text>
-            </Button>
-            <Muted>{t("circle.changeNote")}</Muted>
+            <CardContent className="gap-2">
+              {circle.agreement.map((a, i) => (
+                <Text key={a}>
+                  {i + 1}. {a}
+                </Text>
+              ))}
+            </CardContent>
+            <CardFooter className="flex-col items-start gap-2">
+              <Button variant="outline">
+                <Text>{t("circle.proposeChange")}</Text>
+              </Button>
+              <CardDescription>{t("circle.changeNote")}</CardDescription>
+            </CardFooter>
           </Card>
         </TabsContent>
 
         <TabsContent value="people">
           <Card>
-            {circle.members.map((m) => (
-              <View key={m.id} className="flex-row items-center gap-3">
-                <Avatar name={m.name} className="size-8" />
-                <Text>{m.name}</Text>
-              </View>
-            ))}
-            <Button variant="outline">
-              <Text>{t("circle.invite")}</Text>
-            </Button>
+            <CardContent className="gap-3">
+              {circle.members.map((m) => (
+                <View key={m.id} className="flex-row items-center gap-3">
+                  <PersonAvatar name={m.name} />
+                  <Text>{m.name}</Text>
+                </View>
+              ))}
+            </CardContent>
+            <CardFooter>
+              <Button variant="outline">
+                <Text>{t("circle.invite")}</Text>
+              </Button>
+            </CardFooter>
           </Card>
         </TabsContent>
       </Tabs>

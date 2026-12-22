@@ -28,6 +28,12 @@ for (const scheme of ["light", "dark"] as const) {
         await expectAccessible(page);
       });
 
+      test(`component overview in ${locale} is accessible`, async ({ page }) => {
+        await page.goto(`/${locale}/components`);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expectAccessible(page);
+      });
+
       test(`app pages in ${locale} are accessible`, async ({ page }) => {
         await logIn(page, locale);
         await expectAccessible(page);
@@ -50,6 +56,18 @@ test("the first Tab press reaches the skip link", async ({ page }) => {
   await page.goto("/nl");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Ga naar de inhoud" })).toBeFocused();
+});
+
+test("keyboard focus is clearly visible on every kind of control", async ({ page }) => {
+  await page.goto("/en/components");
+  for (const control of [page.getByRole("button", { name: "secondary" }).first(), page.getByRole("tab").first(), page.getByRole("textbox").first()]) {
+    await control.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+    await expect(control).toHaveCSS("outline-style", "solid");
+    await expect(control).toHaveCSS("outline-width", "2px");
+  }
 });
 
 test("addresses without a language follow the browser", async ({ browser }) => {
