@@ -55,5 +55,14 @@
   "status.onhold": "Suspendu",
   "kind.rotation": "Tour de rôle",
   "kind.offer": "Offre et réservation",
-  "kind.request": "Demande et choix"
+  "kind.request": "Demande et choix",
+  "overview.title": "Composants",
+  "overview.lead": "Tous les composants de ce modèle avec leurs variantes, en clair et en sombre.",
+  "overview.light": "Clair",
+  "overview.dark": "Sombre",
+  "overview.colours": "Couleurs",
+  "overview.corners": "Coins",
+  "overview.text": "Texte",
+  "overview.disabled": "Désactivé",
+  "overview.error": "Indique un nombre supérieur à 0."
 }

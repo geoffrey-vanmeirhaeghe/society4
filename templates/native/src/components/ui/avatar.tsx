@@ -1,18 +1,38 @@
-import { View } from "react-native";
-import { Text } from "./text";
-import { cn } from "@/lib/utils";
+import { cn } from '@/lib/utils';
+import * as AvatarPrimitive from '@rn-primitives/avatar';
 
-/** Initial in a circle. Hidden from screen readers when the name is already said next to it. */
-export function Avatar({ name, className, decorative = true }: { name: string; className?: string; decorative?: boolean }) {
+function Avatar({
+  className,
+  ...props
+}: React.ComponentProps<typeof AvatarPrimitive.Root>) {
   return (
-    <View
-      accessible={!decorative}
-      accessibilityLabel={decorative ? undefined : name}
-      importantForAccessibility={decorative ? "no-hide-descendants" : "auto"}
-      accessibilityElementsHidden={decorative}
-      className={cn("size-10 items-center justify-center rounded-full bg-secondary", className)}
-    >
-      <Text className="font-semibold text-secondary-foreground">{name[0]}</Text>
-    </View>
+    <AvatarPrimitive.Root
+      className={cn('relative flex size-8 shrink-0 overflow-hidden rounded-full', className)}
+      {...props}
+    />
   );
 }
+
+function AvatarImage({
+  className,
+  ...props
+}: React.ComponentProps<typeof AvatarPrimitive.Image>) {
+  return <AvatarPrimitive.Image className={cn('aspect-square size-full', className)} {...props} />;
+}
+
+function AvatarFallback({
+  className,
+  ...props
+}: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
+  return (
+    <AvatarPrimitive.Fallback
+      className={cn(
+        'bg-muted flex size-full flex-row items-center justify-center rounded-full',
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+export { Avatar, AvatarFallback, AvatarImage };

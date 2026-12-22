@@ -7,7 +7,8 @@ One Next.js app for both:
 - **The logged-in app** (`/<lang>/app/...`): behind "Log in with Society4", never indexed.
 
 Built with shadcn/ui components (Radix underneath), Tailwind CSS v4 and the shared Society4 theme
-(`@society4/theme`). The example screens are the daycare screens with mock data.
+(`@society4/theme`). Theme and components are shadcn/ui's own neutral defaults: Society4's visual
+style still has to be designed. The example screens are the daycare screens with mock data.
 
 ## What's already done for you
 
@@ -17,7 +18,7 @@ Built with shadcn/ui components (Radix underneath), Tailwind CSS v4 and the shar
 - **Four languages**: every page lives under a language. `/` goes to the language chosen before,
   or the browser's, or Dutch. Shared texts come from `@society4/i18n`; this app's texts are in
   `src/messages/*.json` (same keys in every file).
-- **Accessibility (WCAG 2.2 AA)**: skip link, visible focus, 44px touch targets, real labels,
+- **Accessibility (WCAG 2.2 AA)**: skip link, visible focus, real labels,
   checked colour contrast, light and dark mode. `npm run test:a11y` runs axe on every page, in all
   four languages, in light and dark mode. CI runs it on every change.
 - **Security headers** and no tracking.
@@ -34,6 +35,8 @@ http://localhost:3000. Log in as one of the test people.
 ## Make it yours
 
 - Public pages: `src/app/[locale]/page.tsx`. App pages: `src/app/[locale]/app/`.
+- See every component with its variants, in light and dark, at `/<lang>/components`
+  (`src/app/[locale]/components/page.tsx`). It isn't linked from the app or indexed; delete it if you don't need it.
 - Add shadcn components with `npx shadcn@latest add <component>` (`components.json` is set up).
   Use theme colours (`bg-primary`, `text-muted-foreground`, ...) rather than raw colours.
 - Replace `src/lib/mock.ts` with calls to your app server (see `templates/server`), sending

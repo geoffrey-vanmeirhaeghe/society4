@@ -4,53 +4,47 @@
 @tailwind utilities;
 
 :root {
-  --background: #f6f1e9;
-  --foreground: #1f2a24;
-  --card: #fffdf9;
-  --card-foreground: #1f2a24;
-  --popover: #fffdf9;
-  --popover-foreground: #1f2a24;
-  --primary: #2f6b4f;
-  --primary-foreground: #ffffff;
-  --secondary: #e3efe7;
-  --secondary-foreground: #1f2a24;
-  --muted: #efe8dc;
-  --muted-foreground: #5a5f57;
-  --accent: #f8ecd6;
-  --accent-foreground: #1f2a24;
-  --destructive: #b42318;
-  --destructive-foreground: #ffffff;
-  --warning: #8a5409;
-  --info: #3a5683;
-  --border: #e6ded1;
-  --input: #8c8577;
-  --ring: #2f6b4f;
-  --radius: 0.75rem;
+  --background: 255 255 255;
+  --foreground: 10 10 10;
+  --card: 255 255 255;
+  --card-foreground: 10 10 10;
+  --popover: 255 255 255;
+  --popover-foreground: 10 10 10;
+  --primary: 23 23 23;
+  --primary-foreground: 250 250 250;
+  --secondary: 245 245 245;
+  --secondary-foreground: 23 23 23;
+  --muted: 245 245 245;
+  --muted-foreground: 112 112 112;
+  --accent: 245 245 245;
+  --accent-foreground: 23 23 23;
+  --destructive: 231 0 11;
+  --border: 229 229 229;
+  --input: 148 148 148;
+  --ring: 148 148 148;
+  --radius: 0.625rem;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #141a17;
-    --foreground: #eef0ea;
-    --card: #1c2420;
-    --card-foreground: #eef0ea;
-    --popover: #1c2420;
-    --popover-foreground: #eef0ea;
-    --primary: #7cc29c;
-    --primary-foreground: #10251a;
-    --secondary: #243029;
-    --secondary-foreground: #eef0ea;
-    --muted: #222b26;
-    --muted-foreground: #a7ada3;
-    --accent: #3a2f1d;
-    --accent-foreground: #f3e7d0;
-    --destructive: #f0786b;
-    --destructive-foreground: #2a0b07;
-    --warning: #e2a94f;
-    --info: #9db6dc;
-    --border: #2e3a33;
-    --input: #7a857e;
-    --ring: #7cc29c;
-    --radius: 0.75rem;
+    --background: 10 10 10;
+    --foreground: 250 250 250;
+    --card: 23 23 23;
+    --card-foreground: 250 250 250;
+    --popover: 23 23 23;
+    --popover-foreground: 250 250 250;
+    --primary: 229 229 229;
+    --primary-foreground: 23 23 23;
+    --secondary: 38 38 38;
+    --secondary-foreground: 250 250 250;
+    --muted: 38 38 38;
+    --muted-foreground: 161 161 161;
+    --accent: 38 38 38;
+    --accent-foreground: 250 250 250;
+    --destructive: 255 100 103;
+    --border: 35 35 35;
+    --input: 93 93 93;
+    --ring: 115 115 115;
+    --radius: 0.625rem;
   }
 }

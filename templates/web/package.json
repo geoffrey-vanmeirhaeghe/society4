@@ -17,9 +17,6 @@
     "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
-    "@radix-ui/react-label": "^2.1.20",
-    "@radix-ui/react-slot": "^1.5.3",
-    "@radix-ui/react-tabs": "^1.2.4",
     "@society4/i18n": "file:../../packages/i18n",
     "@society4/theme": "file:../../packages/theme",
     "class-variance-authority": "^0.7.1",
@@ -27,6 +24,7 @@
     "jose": "^6.3.1",
     "lucide-react": "^1.93.0",
     "next": "^16.5.2",
+    "radix-ui": "^1.9.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",

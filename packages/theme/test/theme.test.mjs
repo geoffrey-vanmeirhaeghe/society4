@@ -2,18 +2,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { render } from "../scripts/build.mjs";
+import { flatten, render } from "../scripts/build.mjs";
 
 const tokens = JSON.parse(readFileSync(new URL("../tokens.json", import.meta.url), "utf8"));
 
 // WCAG 2.2 relative luminance and contrast ratio.
-function luminance(hex) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+function luminance(rgb) {
+  const [r, g, b] = rgb.map((c) => c / 255);
   const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 export function contrast(a, b) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const [hi, lo] = [luminance(flatten(a, b)), luminance(flatten(b, b))].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
 

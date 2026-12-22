@@ -55,5 +55,14 @@
   "status.onhold": "In de wacht",
   "kind.rotation": "Beurtrol",
   "kind.offer": "Aanbod en claim",
-  "kind.request": "Vraag en kies"
+  "kind.request": "Vraag en kies",
+  "overview.title": "Componenten",
+  "overview.lead": "Alle componenten van deze template met hun varianten, in licht en donker.",
+  "overview.light": "Licht",
+  "overview.dark": "Donker",
+  "overview.colours": "Kleuren",
+  "overview.corners": "Hoeken",
+  "overview.text": "Tekst",
+  "overview.disabled": "Uitgeschakeld",
+  "overview.error": "Vul een getal in dat groter is dan 0."
 }

@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
-import { Heading, Text } from "@/components/ui/text";
+import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 
@@ -19,8 +19,8 @@ export default function Login() {
         <LanguageSwitcher />
       </View>
       <View className="gap-4 pt-16">
-        <Heading className="text-4xl">{t("landing.title")}</Heading>
-        <Text className="text-lg text-muted-foreground">{t("landing.lead")}</Text>
+        <Text variant="h1" className="text-left">{t("landing.title")}</Text>
+        <Text variant="lead">{t("landing.lead")}</Text>
         <Button size="lg" onPress={logIn}>
           <Text>{t("auth.login")}</Text>
         </Button>
