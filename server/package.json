@@ -19,13 +19,13 @@
     "@openzeppelin/merkle-tree": "^1.0.8",
     "fastify": "^5.12.10",
     "jose": "^6.3.1",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^10.6.11",
     "pg": "^8.23.1",
-    "viem": "^2.58.13",
+    "viem": "^2.58.15",
     "web-push": "^4.0.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^22.20.8",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
