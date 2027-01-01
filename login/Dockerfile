@@ -8,7 +8,7 @@
 # name, which failed on some machines ("No plugin found for prefix").
 # Downloads come from Google's mirror of Maven Central (see maven-settings.xml),
 # and are retried, because Maven Central answers busy networks with "429".
-FROM maven:3.9-eclipse-temurin-21 AS extension
+FROM maven:3.10.2-eclipse-temurin-27 AS extension
 WORKDIR /src
 COPY extension/maven-settings.xml extension/pom.xml ./
 COPY extension/src ./src
